@@ -1,0 +1,48 @@
+name: "deps(docker): bump the demo container images"
+pipelineid: dockercompose-demo
+
+labels:
+  release: udash
+  monitor: active
+
+autodiscovery:
+  # The crawler finds every image of every service in the compose files under
+  # "demo" and generates one manifest per image.
+  scmid: default
+  actionid: default
+  groupby: individual
+  crawlers:
+    dockercompose:
+      # Only the demo stack. The compose file at the root of the repository is a
+      # local development helper and is left alone.
+      rootdir: demo
+      # The images are pinned by tag and digest, so update both together.
+      digest: true
+      versionfilter:
+        kind: semver
+      ignore:
+        # A Postgres major upgrade does not start on an existing data volume:
+        # dockercompose-demo-postgres.yaml keeps its major version fixed.
+        - images:
+            - postgres
+
+actions:
+  default:
+    kind: github/pullrequest
+    spec:
+      merge:
+        strategy: auto
+      labels:
+        - dependencies
+        - skip-changelog
+    scmid: default
+
+scms:
+  default:
+    kind: github
+    spec:
+      branch: "{{ .scm.branch }}"
+      email: "{{ .scm.email }}"
+      owner: "{{ .scm.owner }}"
+      repository: "{{ .scm.repository }}"
+      user: "{{ .scm.user }}"
