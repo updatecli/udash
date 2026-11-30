@@ -1,15 +1,16 @@
-name: Update API Documentation
+name: "docs(api): regenerate swagger documentation"
 
 labels:
   release: udash
   monitor: active
 
-pipelineid: "venom"
+pipelineid: swagger
 actions:
   default:
     kind: github/pullrequest
     spec:
-      automerge: true
+      merge:
+        strategy: auto
       labels:
         - docs
     scmid: default
@@ -26,16 +27,19 @@ scms:
 
 targets:
   swagger:
-    name: Update API Documentation
+    name: Regenerate API documentation
     kind: shell
     scmid: default
     spec:
+      # The exit code reports the outcome: 0 when the docs are unchanged, 1 when
+      # they changed, 2 when "make docs" failed. A "file/checksum" changedif
+      # would ignore that failure and report "no change".
       command: |
-        make docs
+        make docs >&2 || exit 2
+        git diff --quiet -- docs/ || exit 1
       changedif:
-        kind: file/checksum
+        kind: exitcode
         spec:
-          files:
-            - docs/swagger.yaml
-            - docs/swagger.json
-            - docs/docs.go
+          success: 0
+          warning: 1
+          failure: 2
