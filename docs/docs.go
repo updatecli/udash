@@ -1069,11 +1069,6 @@ const docTemplate = `{
         },
         "/api/v1beta1/tokens": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "description": "List the caller's API tokens. Administrators may list everybody's with all=true. The tokens themselves are never returned.",
                 "produces": [
                     "application/json"
@@ -1106,14 +1101,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.DefaultResponseModel"
                         }
                     }
-                }
-            },
-            "post": {
+                },
                 "security": [
                     {
                         "BearerAuth": []
                     }
-                ],
+                ]
+            },
+            "post": {
                 "description": "Issue a long lived token to authenticate against the Udash API. The token is returned once and cannot be recovered afterwards.",
                 "consumes": [
                     "application/json"
@@ -1161,14 +1156,14 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.DefaultResponseModel"
                         }
                     }
-                }
-            },
-            "delete": {
+                },
                 "security": [
                     {
                         "BearerAuth": []
                     }
-                ],
+                ]
+            },
+            "delete": {
                 "description": "Revoke all API tokens created by a given identity, which is what offboarding somebody needs. Administrators only.",
                 "produces": [
                     "application/json"
@@ -1205,16 +1200,16 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.DefaultResponseModel"
                         }
                     }
-                }
-            }
-        },
-        "/api/v1beta1/tokens/{id}": {
-            "delete": {
+                },
                 "security": [
                     {
                         "BearerAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/api/v1beta1/tokens/{id}": {
+            "delete": {
                 "description": "Revoke one of the caller's API tokens. Administrators may revoke anybody's.",
                 "produces": [
                     "application/json"
@@ -1251,16 +1246,16 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.DefaultResponseModel"
                         }
                     }
-                }
-            }
-        },
-        "/api/v1beta1/whoami": {
-            "get": {
+                },
                 "security": [
                     {
                         "BearerAuth": []
                     }
-                ],
+                ]
+            }
+        },
+        "/api/v1beta1/whoami": {
+            "get": {
                 "description": "Return the identity, permission and token scopes behind the credential used. Updatecli calls it to validate a token at login time.",
                 "produces": [
                     "application/json"
@@ -1282,7 +1277,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/server.DefaultResponseModel"
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ]
             }
         }
     },

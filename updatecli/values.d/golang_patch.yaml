@@ -1,5 +1,5 @@
 name: "deps: bump patch version for Golang module"
-pipelineid: "golang/gomod/patch"
+pipelineid: golang-patch
 groupby: individual
 automerge: true
 

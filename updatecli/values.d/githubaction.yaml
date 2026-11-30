@@ -1,3 +1,6 @@
 spec:
   digest: true
   rootdir: '.github'
+  ignore:
+    # Written and kept current by the updatecli/githubaction/scaffold policy.
+    - path: ".github/workflows/updatecli*.yaml"
