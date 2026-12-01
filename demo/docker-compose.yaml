@@ -15,7 +15,7 @@
 version: '3'
 services:
   db:
-    image: postgres:17@sha256:8d3be35b184e70d81e54cbcbd3df3c0b47f37d06482c0dd1c140db5dbcc6a808
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: always
     environment:
       - POSTGRES_USER=udash
@@ -25,7 +25,7 @@ services:
       - 5432
 
   server:
-    image: ghcr.io/updatecli/udash:v0.10.0
+    image: ghcr.io/updatecli/udash:v0.21.0@sha256:e86f54c6cdcc92782a6fcea7cc37c5524dd0eeb3bbef0eceef605ac93bebab46
     command: server start
     environment:
       - GIN_MODE=release
@@ -40,7 +40,7 @@ services:
       - "traefik.http.routers.traefik-server.rule=PathPrefix(`/api/`)"
 
   front:
-    image: ghcr.io/updatecli/udash-front:v0.10.1
+    image: ghcr.io/updatecli/udash-front:v0.29.0@sha256:1062af7be913ceb3d25796fefd91748ea8117f59311c72183598fbc4bd33386a
     expose:
       - 80
     environment:
@@ -55,7 +55,7 @@ services:
       - "traefik.http.services.front.loadbalancer.server.port=80"
 
   traefik:
-    image: "traefik:v3.0"
+    image: traefik:v3.8@sha256:00c9734983e74ae35a1fc18eaee9e9da13f3dde95c4e45b3b8c3b60e0dbd2d17
     container_name: "traefik"
     command:
       - "--api.insecure=true"

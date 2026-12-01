@@ -1,38 +1,43 @@
 ---
+values:
+  - updatecli/values.d/scm.yaml
+
 policies:
-  - name: Local Updatecli Website Policies
+  - name: Local pipelines
+    id: local
     config:
       - updatecli/updatecli.d/
-    values:
-      - updatecli/values.d/scm.yaml
 
-  - name: Update Updatecli policies
-    policy: ghcr.io/updatecli/policies/updatecli/autodiscovery:0.9.0@sha256:67026697434a99f6e01a662caa662e8ed02e39e8abf8f7399ab673d113abb360
-    values:
-      - updatecli/values.d/scm.yaml
+  - name: Updatecli policies
+    id: updatecli-policies
+    policy: ghcr.io/updatecli/policies/autodiscovery/updatecli:0.12.0@sha256:6b53297d62350862ce1205fc183539c985464b97678404f7da9c133a442b0576
+    valuesinline:
+      pipelineid: updatecli-policies
 
-  - name: Golang Version
+  - name: Golang version
+    id: golang-version
     policy: ghcr.io/updatecli/policies/golang/version:0.9.0@sha256:4ebf4c09d559ba1dcdd64b6f5749b4e0d7e473adef2f4805f85bc1a0f0795aa6
-    values:
-      - updatecli/values.d/scm.yaml
+    valuesinline:
+      pipelineid: golang-version
 
-  - name: Minor Golang Module update
+  - name: Golang modules minor updates
+    id: golang-minor
     policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.14.0@sha256:dcca03ce07083bd34140d85ad2e1317ef6f40ea258f2b3c67edf3823a25d303f
     values:
-      - updatecli/values.d/scm.yaml
       - updatecli/values.d/golang_minor.yaml
 
-  - name: Patch Golang Module update
+  - name: Golang modules patch updates
+    id: golang-patch
     policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.14.0@sha256:dcca03ce07083bd34140d85ad2e1317ef6f40ea258f2b3c67edf3823a25d303f
     values:
-      - updatecli/values.d/scm.yaml
       - updatecli/values.d/golang_patch.yaml
 
-  - name: Golang Vulnerability
-    id: golang_cve_default
+  - name: Golang modules security updates
+    id: golang-vulnerability
     policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.14.0@sha256:dcca03ce07083bd34140d85ad2e1317ef6f40ea258f2b3c67edf3823a25d303f
     valuesinline:
-      pipelineid: "golang/gomod/cves"
+      name: "deps(golang): bump modules with known vulnerabilities"
+      pipelineid: golang-vulnerability
       groupby: individual
       spec:
         vulnerability:
@@ -47,43 +52,35 @@ policies:
           vulnerability: minhigh
           monitor: active
 
-  - name: Update Dockerfilell update
+  - name: Dockerfile
+    id: dockerfile
     policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.10.0@sha256:f43897fa3352cffb268c2a60790368b521e318ea32305d2c450aa941b598ea3a
-    values:
-      - updatecli/values.d/scm.yaml
+    valuesinline:
+      pipelineid: dockerfile
 
-  - name: Update golangci-lint
+  - name: golangci-lint
+    id: golangci-lint
     policy: ghcr.io/updatecli/policies/golangci-lint/githubaction:0.9.0@sha256:caccf9fe8fd42ffb113bf949cdf00f0bace80df1e59eadbd3cfcfbbfe5271161
-    values:
-      - updatecli/values.d/scm.yaml
+    valuesinline:
+      pipelineid: golangci-lint
 
-  - name: Sync Updatecli values files from github.com/updatecli/updatecli
-    policy: ghcr.io/updatecli/policies/file:0.4.0@sha256:3485163648cbe62f3be9a21fa2d4c145f286c5a11d2c4fb1ce5260a83d4e49ab
-    values:
-      - updatecli/values.d/scm.yaml
-      - updatecli/values.d/sync.yaml
-
-  - name: Update githubactions
+  - name: GitHub Actions
+    id: githubaction
     policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.5.0@sha256:7dd97c132950994dc3fb89e0bc77037358e9168d8e6980705b2a06e444270626
     values:
-      - updatecli/values.d/scm.yaml
       - updatecli/values.d/githubaction.yaml
+    valuesinline:
+      pipelineid: githubaction
 
-  - name: Handle Updatecli version in GitHub action
-    policy: ghcr.io/updatecli/policies/updatecli/githubaction:0.10.0@sha256:666a807c7e1f260fa3d9357fd2b60c57f5dedbd6f29f97b6f82d882ed4058608
-    values:
-      - updatecli/values.d/scm.yaml
-
-  - name: Update Updatecli version in GitHub action
-    policy: ghcr.io/updatecli/policies/updatecli/githubaction:0.10.0@sha256:666a807c7e1f260fa3d9357fd2b60c57f5dedbd6f29f97b6f82d882ed4058608
-    values:
-      - updatecli/values.d/scm.yaml
-      - updatecli/values.d/githubaction.yaml
-
-  - name: Configure Updatecli workflows
-    id: updatecli
+  # Writes .github/workflows/updatecli*.yaml and keeps their Updatecli version
+  # and action digests current. The updatecli/githubaction policy edits the
+  # same files, so the two would revert each other: do not add it. For the
+  # same reason, the githubaction entry above ignores these files.
+  - name: Updatecli workflows
+    id: updatecli-scaffold
     policy: ghcr.io/updatecli/policies/updatecli/githubaction/scaffold:0.3.0@sha256:fd4a504b762f5b6493947985759f8be93f9bfc22175cddbdd4a41e77fc03b414
     valuesinline:
+      pipelineid: updatecli-scaffold
       gha:
         golang:
           enabled: true
