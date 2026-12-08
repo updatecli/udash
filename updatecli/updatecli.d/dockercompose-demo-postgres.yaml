@@ -1,27 +1,43 @@
-name: "deps(docker): bump the demo postgres image digest"
+name: "deps(postgres): bump the Postgres 17 image digest of the demo and the tests"
 pipelineid: dockercompose-demo-postgres
 
 labels:
   monitor: active
 
-autodiscovery:
-  scmid: default
-  actionid: default
-  groupby: individual
-  crawlers:
-    dockercompose:
-      rootdir: demo
-      digest: true
-      # Frozen on purpose to the major tag: a Postgres major upgrade does not
-      # start on an existing data volume, so it needs a manual migration.
-      # Only the digest of the "17" tag is updated. Bump this pattern by hand
-      # together with the data migration.
-      versionfilter:
-        kind: regex
-        pattern: '^17$'
-      only:
-        - images:
-            - postgres
+# The demo stack and the integration tests run the same Postgres image, so both
+# move in one pull request. Auto-merge then waits for the tests to pass on the
+# new digest.
+#
+# Frozen on purpose to the major tag: a Postgres major upgrade does not start on
+# an existing data volume, so it needs a manual migration. Only the digest of
+# the "17" tag is updated. Bump the tag by hand together with the data migration.
+sources:
+  postgres:
+    name: "Get the digest of the postgres:17 image"
+    kind: dockerdigest
+    spec:
+      image: postgres
+      tag: "17"
+
+targets:
+  demo:
+    name: "deps(postgres): update the demo compose file"
+    kind: file
+    scmid: default
+    sourceid: postgres
+    spec:
+      file: demo/docker-compose.yaml
+      matchpattern: 'postgres:17@sha256:[a-f0-9]{64}'
+      replacepattern: 'postgres:{{ source "postgres" }}'
+  tests:
+    name: "deps(postgres): update the integration tests"
+    kind: file
+    scmid: default
+    sourceid: postgres
+    spec:
+      file: test/database.go
+      matchpattern: '"postgres:17@sha256:[a-f0-9]{64}"'
+      replacepattern: '"postgres:{{ source "postgres" }}"'
 
 actions:
   default:

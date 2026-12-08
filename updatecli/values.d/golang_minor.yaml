@@ -31,6 +31,8 @@ spec:
         # It's not possible for Updatecli to detect version based on a commit so we just ignore
         # that version until github.com/hashicorp/hcl/v2 v2.23.1 is not released
         github.com/hashicorp/hcl/v2: ">= v2.23.0-0 < v2.23.2-0"
+        # Updated by the golang-updatecli entry, which skips the retracted v0.999.0
+        "^github.com/updatecli/updatecli$": ""
 
   only:
     # This repository contains other go.sum file used for testing.
