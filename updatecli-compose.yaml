@@ -10,31 +10,31 @@ policies:
 
   - name: Updatecli policies
     id: updatecli-policies
-    policy: ghcr.io/updatecli/policies/autodiscovery/updatecli:0.12.0@sha256:6b53297d62350862ce1205fc183539c985464b97678404f7da9c133a442b0576
+    policy: ghcr.io/updatecli/policies/autodiscovery/updatecli:0.13.0@sha256:f05005701e84083abee112bad6db6f14ee64dfc33f3e438710744b137c8710bf
     valuesinline:
       pipelineid: updatecli-policies
 
   - name: Golang version
     id: golang-version
-    policy: ghcr.io/updatecli/policies/golang/version:0.9.0@sha256:4ebf4c09d559ba1dcdd64b6f5749b4e0d7e473adef2f4805f85bc1a0f0795aa6
+    policy: ghcr.io/updatecli/policies/golang/version:0.10.0@sha256:f7e7f739095c5bb020ca7f6d98299015704ca1d154ade3dcc1cd76b4e9e7f893
     valuesinline:
       pipelineid: golang-version
 
   - name: Golang modules minor updates
     id: golang-minor
-    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.14.0@sha256:dcca03ce07083bd34140d85ad2e1317ef6f40ea258f2b3c67edf3823a25d303f
+    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.15.0@sha256:5adf7d6361895c0452f248d2b823ae56c4c44e4c2bb3bc0edd011c2fd5abd61b
     values:
       - updatecli/values.d/golang_minor.yaml
 
   - name: Golang modules patch updates
     id: golang-patch
-    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.14.0@sha256:dcca03ce07083bd34140d85ad2e1317ef6f40ea258f2b3c67edf3823a25d303f
+    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.15.0@sha256:5adf7d6361895c0452f248d2b823ae56c4c44e4c2bb3bc0edd011c2fd5abd61b
     values:
       - updatecli/values.d/golang_patch.yaml
 
   - name: Golang modules security updates
     id: golang-vulnerability
-    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.14.0@sha256:dcca03ce07083bd34140d85ad2e1317ef6f40ea258f2b3c67edf3823a25d303f
+    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.15.0@sha256:5adf7d6361895c0452f248d2b823ae56c4c44e4c2bb3bc0edd011c2fd5abd61b
     valuesinline:
       name: "deps(golang): bump modules with known vulnerabilities"
       pipelineid: golang-vulnerability
@@ -54,19 +54,19 @@ policies:
 
   - name: Dockerfile
     id: dockerfile
-    policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.10.0@sha256:f43897fa3352cffb268c2a60790368b521e318ea32305d2c450aa941b598ea3a
+    policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.11.0@sha256:8815ead680af5141b95a9ac497c7105c1b66a5d448fd7da496364d0b848775d7
     valuesinline:
       pipelineid: dockerfile
 
   - name: golangci-lint
     id: golangci-lint
-    policy: ghcr.io/updatecli/policies/golangci-lint/githubaction:0.9.0@sha256:caccf9fe8fd42ffb113bf949cdf00f0bace80df1e59eadbd3cfcfbbfe5271161
+    policy: ghcr.io/updatecli/policies/golangci-lint/githubaction:0.10.0@sha256:ade8c6f824b24e25a6fd07e6c4145a07e6a86bdd7d36e4d2d2afe8614f2de20d
     valuesinline:
       pipelineid: golangci-lint
 
   - name: GitHub Actions
     id: githubaction
-    policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.5.0@sha256:7dd97c132950994dc3fb89e0bc77037358e9168d8e6980705b2a06e444270626
+    policy: ghcr.io/updatecli/policies/autodiscovery/githubaction:0.6.0@sha256:a0f7051be30e59efa1d9419e5469be6379b3a8746ccd125c7af250711d1d6ca3
     values:
       - updatecli/values.d/githubaction.yaml
     valuesinline:
@@ -78,7 +78,7 @@ policies:
   # same reason, the githubaction entry above ignores these files.
   - name: Updatecli workflows
     id: updatecli-scaffold
-    policy: ghcr.io/updatecli/policies/updatecli/githubaction/scaffold:0.3.0@sha256:fd4a504b762f5b6493947985759f8be93f9bfc22175cddbdd4a41e77fc03b414
+    policy: ghcr.io/updatecli/policies/updatecli/githubaction/scaffold:0.5.0@sha256:58a123a0b88fb48bafe6ba19631bf87b998ab7212f2c11a0c0c914ad6560f98b
     valuesinline:
       pipelineid: updatecli-scaffold
       gha:
