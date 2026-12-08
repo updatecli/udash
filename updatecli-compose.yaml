@@ -54,7 +54,7 @@ policies:
 
   - name: Dockerfile
     id: dockerfile
-    policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.10.0@sha256:f43897fa3352cffb268c2a60790368b521e318ea32305d2c450aa941b598ea3a
+    policy: ghcr.io/updatecli/policies/autodiscovery/dockerfile:0.11.0@sha256:8815ead680af5141b95a9ac497c7105c1b66a5d448fd7da496364d0b848775d7
     valuesinline:
       pipelineid: dockerfile
 
