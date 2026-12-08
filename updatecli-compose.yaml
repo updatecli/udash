@@ -32,6 +32,36 @@ policies:
     values:
       - updatecli/values.d/golang_patch.yaml
 
+  # v0.999.0 of the Updatecli module was published by accident. Its tag is gone
+  # and later releases retract it, but Go reads retractions from the highest
+  # version, so it still looks like the latest one. Lift this entry, and the
+  # ignore rules in golang_minor.yaml and golang_patch.yaml, once a release
+  # above v0.999.0 retracts it.
+  - name: Golang module github.com/updatecli/updatecli
+    id: golang-updatecli
+    policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.15.0@sha256:5adf7d6361895c0452f248d2b823ae56c4c44e4c2bb3bc0edd011c2fd5abd61b
+    valuesinline:
+      name: "deps(golang): bump module github.com/updatecli/updatecli"
+      pipelineid: golang-updatecli
+      groupby: individual
+      # GitHub merges the pull request once the required checks pass.
+      merge:
+        strategy: auto
+      spec:
+        versionfilter:
+          kind: semver
+          pattern: "<0.999.0"
+        only:
+          - path: "go.mod"
+            modules:
+              "^github.com/updatecli/updatecli$": ""
+      # Udash reads the reports this module defines: take its releases daily.
+      pipeline:
+        labels:
+          ecosystem: golang
+          policy: autodiscovery
+          monitor: active
+
   - name: Golang modules security updates
     id: golang-vulnerability
     policy: ghcr.io/updatecli/policies/autodiscovery/golang:0.15.0@sha256:5adf7d6361895c0452f248d2b823ae56c4c44e4c2bb3bc0edd011c2fd5abd61b
