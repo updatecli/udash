@@ -60,7 +60,7 @@ policies:
 
   - name: golangci-lint
     id: golangci-lint
-    policy: ghcr.io/updatecli/policies/golangci-lint/githubaction:0.9.0@sha256:caccf9fe8fd42ffb113bf949cdf00f0bace80df1e59eadbd3cfcfbbfe5271161
+    policy: ghcr.io/updatecli/policies/golangci-lint/githubaction:0.10.0@sha256:ade8c6f824b24e25a6fd07e6c4145a07e6a86bdd7d36e4d2d2afe8614f2de20d
     valuesinline:
       pipelineid: golangci-lint
 
