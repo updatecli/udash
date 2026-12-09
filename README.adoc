@@ -1,8 +1,6 @@
 = Udash
 An Updatecli Dashboard
 
-IMPORTANT: This project is still experimental, feel free to share feedback
-
 == Description
 
 Udash is an Updatecli backend application. Its mission is to visualize Updatecli pipeline report and to provide various insights such as Git repositories "update" state.
