@@ -25,7 +25,7 @@ services:
       - 5432
 
   server:
-    image: ghcr.io/updatecli/udash:v0.21.0@sha256:e86f54c6cdcc92782a6fcea7cc37c5524dd0eeb3bbef0eceef605ac93bebab46
+    image: ghcr.io/updatecli/udash:v0.21.1@sha256:d306642777a7b30a59b492392dbaafe3e0497986f153aa854eb40c71ce619525
     command: server start
     environment:
       - GIN_MODE=release
