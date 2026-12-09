@@ -40,7 +40,7 @@ services:
       - "traefik.http.routers.traefik-server.rule=PathPrefix(`/api/`)"
 
   front:
-    image: ghcr.io/updatecli/udash-front:v0.29.0@sha256:1062af7be913ceb3d25796fefd91748ea8117f59311c72183598fbc4bd33386a
+    image: ghcr.io/updatecli/udash-front:v0.29.1@sha256:3e09ee224dbe70c5f184b452461c3458aa94a51b193f9ff72cc7bb1bf3737664
     expose:
       - 80
     environment:
