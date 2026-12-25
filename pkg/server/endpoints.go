@@ -105,6 +105,7 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 	read := []gin.HandlerFunc{}
 	ack := []gin.HandlerFunc{}
 	write := []gin.HandlerFunc{}
+	admin := []gin.HandlerFunc{}
 
 	if auth != nil {
 		// Fail closed: only an explicitly public API leaves the reads open.
@@ -115,6 +116,8 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 		ack = append(ack, auth, requirePermission(PermissionViewer))
 		// Publishing needs the permission to, and a token granted the scope to.
 		write = append(write, auth, requireScope(ScopeReportsWrite))
+		// Deleting what every viewer relies on is kept for administrators.
+		admin = append(admin, auth, requireScope(ScopeReportsWrite), requirePermission(PermissionAdmin))
 
 		registerTokenRoutes(api, auth)
 	}
@@ -149,6 +152,22 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 	pipeline.POST("/reports", with(write, CreatePipelineReport)...)
 	pipeline.PUT("/reports/:id", with(write, UpdatePipelineReport)...)
 	pipeline.DELETE("/reports/:id", with(write, DeletePipelineReport)...)
+
+	inventory := api.Group("/inventory")
+
+	inventory.GET("/packages", with(read, ListInventoryPackages)...)
+	inventory.GET("/packages/:id", with(read, GetInventoryPackage)...)
+	inventory.POST("/packages/search", with(read, SearchInventoryPackages)...)
+	inventory.POST("/usages/search", with(read, SearchInventoryUsages)...)
+	inventory.POST("/scms/search", with(read, SearchInventorySCMPackages)...)
+	inventory.GET("/types", with(read, ListInventoryTypes)...)
+	inventory.POST("/purls/search", with(read, SearchInventoryPurls)...)
+
+	// Skipping a package version takes the permission it takes to acknowledge or
+	// snooze a pull request: anyone who may triage the actions may triage versions.
+	// This is intended, even though Updatecli will later follow skip marks.
+	inventory.PATCH("/packages/:id", with(ack, UpdateInventoryPackage)...)
+	inventory.DELETE("/packages/:id", with(admin, DeleteInventoryPackage)...)
 }
 
 // newGinEngine builds the router. ctx bounds the identity provider discovery done at
