@@ -705,12 +705,17 @@ type SearchInventoryPackagesParams struct {
 	Version string
 	Skipped *bool
 	// Role, ScmID and PipelineID keep the package versions with at least one usage
-	// matching all of them. The time range then applies to these usages.
-	Role       string
-	ScmID      string
-	PipelineID string
-	StartTime  string
-	EndTime    string
+	// matching all of them; ScmIDs adds more scms to ScmID, a usage of any of them
+	// matches. The time range then applies to these usages.
+	Role   string
+	ScmID  string
+	ScmIDs []string
+	// Repositories keeps the usages of any branch of these repository urls, alongside
+	// ScmID and ScmIDs.
+	Repositories []string
+	PipelineID   string
+	StartTime    string
+	EndTime      string
 	// Limit lower than one returns every result. Page is one based.
 	Limit int
 	Page  int
@@ -771,13 +776,13 @@ func SearchInventoryPackages(ctx context.Context, params SearchInventoryPackages
 		usageArgs = append(usageArgs, params.Role)
 	}
 
-	if params.ScmID != "" {
-		scmID, err := parseUUIDParameter("scm id", params.ScmID)
-		if err != nil {
-			return nil, 0, err
-		}
-		usageConditions = append(usageConditions, "u.scm_id = ?")
-		usageArgs = append(usageArgs, scmID)
+	scmCondition, scmArgs, err := inventoryScmCondition(params.ScmID, params.ScmIDs, params.Repositories)
+	if err != nil {
+		return nil, 0, err
+	}
+	if scmCondition != "" {
+		usageConditions = append(usageConditions, scmCondition)
+		usageArgs = append(usageArgs, scmArgs...)
 	}
 
 	if params.PipelineID != "" {
@@ -885,15 +890,21 @@ func GetInventoryPackage(ctx context.Context, id string) (*model.InventoryPackag
 
 // SearchInventoryUsagesParams contains the filters used to search package usages.
 // Empty fields do not filter anything out.
+//
+// ScmIDs adds more scms to ScmID: a usage of any of them matches.
 type SearchInventoryUsagesParams struct {
-	PackageID  string
-	Purl       string
-	Version    string
-	Role       string
-	ScmID      string
-	PipelineID string
-	StartTime  string
-	EndTime    string
+	PackageID string
+	Purl      string
+	Version   string
+	Role      string
+	ScmID     string
+	ScmIDs    []string
+	// Repositories keeps the usages of any branch of these repository urls, alongside
+	// ScmID and ScmIDs.
+	Repositories []string
+	PipelineID   string
+	StartTime    string
+	EndTime      string
 	// Limit lower than one returns every result. Page is one based.
 	Limit int
 	Page  int
@@ -937,12 +948,12 @@ func SearchInventoryUsages(ctx context.Context, params SearchInventoryUsagesPara
 		query.Apply(sm.Where(psql.Raw("u.role = ?", params.Role)))
 	}
 
-	if params.ScmID != "" {
-		scmID, err := parseUUIDParameter("scm id", params.ScmID)
-		if err != nil {
-			return nil, 0, err
-		}
-		query.Apply(sm.Where(psql.Raw("u.scm_id = ?", scmID)))
+	scmCondition, scmArgs, err := inventoryScmCondition(params.ScmID, params.ScmIDs, params.Repositories)
+	if err != nil {
+		return nil, 0, err
+	}
+	if scmCondition != "" {
+		query.Apply(sm.Where(psql.Raw(scmCondition, scmArgs...)))
 	}
 
 	if params.PipelineID != "" {
@@ -1112,39 +1123,50 @@ func applyInventoryFilter(query *bob.BaseQuery[*dialect.SelectQuery], table, pur
 		return nil
 	}
 
-	if purl == "" {
-		return fmt.Errorf("%w: filtering on a version requires a purl", ErrInvalidParameter)
-	}
-
-	purl, versions, err := parseInventoryFilter(purl, version)
-	if err != nil {
-		return err
-	}
-
 	// A pipeline ID can be shared by the same manifest running against several
 	// repositories, so a report only matches the usages of its own scms. A usage without
 	// scm, such as the one of a source feeding no target, matches every report of its
 	// pipeline, as does a report without scm, such as one failing before its targets.
-	condition := fmt.Sprintf(`EXISTS (
-	SELECT 1 FROM inventory_usages u
-	INNER JOIN inventory_packages p ON p.id = u.package_id
-	WHERE u.pipeline_id = %[1]s.pipeline_id
-	AND (
+	condition, args, err := inventoryUsageCondition(table+".pipeline_id", fmt.Sprintf(`(
 		u.scm_id IS NULL
 		OR u.scm_id = ANY(%[1]s.target_db_scm_ids)
 		OR cardinality(COALESCE(%[1]s.target_db_scm_ids, ARRAY[]::uuid[])) = 0
-	)
-	AND p.purl = ?`, table)
+	)`, table), purl, version)
+	if err != nil {
+		return err
+	}
+
+	query.Apply(sm.Where(psql.Raw(condition, args...)))
+
+	return nil
+}
+
+// inventoryUsageCondition returns the condition that the pipeline pipelineID uses the
+// package purl, or that version of it, through a usage "u" matching scmMatch.
+func inventoryUsageCondition(pipelineID, scmMatch, purl, version string) (string, []any, error) {
+	if purl == "" {
+		return "", nil, fmt.Errorf("%w: filtering on a version requires a purl", ErrInvalidParameter)
+	}
+
+	purl, versions, err := parseInventoryFilter(purl, version)
+	if err != nil {
+		return "", nil, err
+	}
+
+	condition := fmt.Sprintf(`EXISTS (
+	SELECT 1 FROM inventory_usages u
+	INNER JOIN inventory_packages ip ON ip.id = u.package_id
+	WHERE u.pipeline_id = %s
+	AND %s
+	AND ip.purl = ?`, pipelineID, scmMatch)
 	args := []any{purl}
 
 	if len(versions) > 0 {
-		condition += " AND p.version = ANY(?)"
+		condition += " AND ip.version = ANY(?)"
 		args = append(args, versions)
 	}
 
-	query.Apply(sm.Where(psql.Raw(condition+")", args...)))
-
-	return nil
+	return condition + ")", args, nil
 }
 
 // applyReportPurlFilter restricts a reports query, on the pipelineReports table, to the
@@ -1190,19 +1212,23 @@ func applyReportPurlFilter(query *bob.BaseQuery[*dialect.SelectQuery], purl, ver
 
 // SearchInventorySCMPackagesParams contains the filters used to search the packages by scm.
 //
-// Purl, ScmID, PipelineID and the time range scope the usages read: a version only
-// shows when a matching usage found it. Version, Role, Skipped and Outdated then keep
-// the packages of an scm with at least one usage matching all of them, while every
-// version in scope is still returned, so a row shows what is in use next to what is
-// available.
+// Purl, ScmID (with ScmIDs, any of them), PipelineID and the time range scope the
+// usages read: a version only shows when a matching usage found it. Version, Role,
+// Skipped and Outdated then keep the packages of an scm with at least one usage
+// matching all of them, while every version in scope is still returned, so a row
+// shows what is in use next to what is available.
 type SearchInventorySCMPackagesParams struct {
-	Purl       string
-	Types      []string
-	Name       string
-	ScmID      string
-	PipelineID string
-	StartTime  string
-	EndTime    string
+	Purl   string
+	Types  []string
+	Name   string
+	ScmID  string
+	ScmIDs []string
+	// Repositories keeps the usages of any branch of these repository urls, alongside
+	// ScmID and ScmIDs.
+	Repositories []string
+	PipelineID   string
+	StartTime    string
+	EndTime      string
 
 	Version string
 	Role    string
@@ -1272,13 +1298,13 @@ func inventorySCMPackagesQuery(params SearchInventorySCMPackagesParams, extraSco
 		scopeArgs = append(scopeArgs, namePattern)
 	}
 
-	if params.ScmID != "" {
-		scmID, err := parseUUIDParameter("scm id", params.ScmID)
-		if err != nil {
-			return query, nil, nil, err
-		}
-		scope = append(scope, "u.scm_id = ?")
-		scopeArgs = append(scopeArgs, scmID)
+	scmCondition, scmArgs, err := inventoryScmCondition(params.ScmID, params.ScmIDs, params.Repositories)
+	if err != nil {
+		return query, nil, nil, err
+	}
+	if scmCondition != "" {
+		scope = append(scope, scmCondition)
+		scopeArgs = append(scopeArgs, scmArgs...)
 	}
 
 	if params.PipelineID != "" {

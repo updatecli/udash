@@ -1112,6 +1112,13 @@ definitions:
       purl:
         description: Purl only keeps the versions of that package, such as "pkg:docker/library/nginx".
         type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
       role:
         description: Role only keeps the package versions with an "available" or an
           "in_use" usage.
@@ -1119,6 +1126,12 @@ definitions:
       scmid:
         description: ScmID only keeps the package versions used by that scm.
         type: string
+      scmids:
+        description: 'ScmIDs adds more scms to scmid: the package versions used by
+          any of them are kept.'
+        items:
+          type: string
+        type: array
       skipped:
         description: |-
           Skipped only keeps the skipped package versions when true, the others when false.
@@ -1166,6 +1179,13 @@ definitions:
       purl:
         description: Purl only keeps that package, such as "pkg:docker/library/nginx".
         type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
       role:
         description: |-
           Role only keeps the rows with an "available" or an "in_use" version matching the
@@ -1178,6 +1198,11 @@ definitions:
       scmid:
         description: ScmID only keeps that scm.
         type: string
+      scmids:
+        description: 'ScmIDs adds more scms to scmid: any of them is kept.'
+        items:
+          type: string
+        type: array
       skipped:
         description: |-
           Skipped only keeps the rows where a matching version is skipped when true, the
@@ -1238,6 +1263,13 @@ definitions:
       purl:
         description: Purl only keeps that package, such as "pkg:docker/library/nginx".
         type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
       role:
         description: |-
           Role only keeps the rows with an "available" or an "in_use" version matching the
@@ -1246,6 +1278,11 @@ definitions:
       scmid:
         description: ScmID only keeps that scm.
         type: string
+      scmids:
+        description: 'ScmIDs adds more scms to scmid: any of them is kept.'
+        items:
+          type: string
+        type: array
       skipped:
         description: |-
           Skipped only keeps the rows where a matching version is skipped when true, the
@@ -1296,12 +1333,25 @@ definitions:
       purl:
         description: Purl is the package to look for, such as "pkg:docker/library/nginx".
         type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
       role:
         description: Role only keeps the "available" or the "in_use" usages.
         type: string
       scmid:
         description: ScmID only keeps the usages of that scm.
         type: string
+      scmids:
+        description: 'ScmIDs adds more scms to scmid: the usages of any of them are
+          kept.'
+        items:
+          type: string
+        type: array
       start_time:
         description: |-
           StartTime and EndTime only keep what a report found within that range.
@@ -1421,6 +1471,19 @@ definitions:
           The same breakdown is reported without filtering anything out under the open_actions
           key of every bucket.
         type: boolean
+      purl:
+        description: |-
+          Purl counts only the reports which held a source following that package, such as
+          "pkg:docker/library/nginx", according to each report. It counts every run, so it
+          takes no version.
+        type: string
+      repositories:
+        description: |-
+          Repositories counts the reports targeting any branch of these repository urls,
+          alongside scmid and scmids.
+        items:
+          type: string
+        type: array
       results:
         description: |-
           Results is a list of pipeline results to filter reports by, such as
@@ -1434,6 +1497,13 @@ definitions:
           ScmID is the ID of the SCM to filter reports by.
           Use "none" to only count the reports which are not attached to any SCM.
         type: string
+      scmids:
+        description: |-
+          ScmIDs adds more scms to scmid: the reports targeting any of them are counted.
+          "none" adds the reports which are not attached to any SCM.
+        items:
+          type: string
+        type: array
       start_time:
         description: |-
           StartTime is the start time for the time range filter.
@@ -1486,6 +1556,17 @@ definitions:
       page:
         description: Page is the page number for pagination.
         type: integer
+      purl:
+        description: |-
+          Purl summarizes only the pipelines handling that package now, according to the
+          package inventory, such as "pkg:docker/library/nginx".
+        type: string
+      repositories:
+        description: Repositories returns the scms of any of these repository urls,
+          alongside url.
+        items:
+          type: string
+        type: array
       results:
         description: |-
           Results filters SCM summaries by pipeline result, such as "✔", "✗", "⚠" or
@@ -1496,6 +1577,11 @@ definitions:
       scmid:
         description: ScmID is the ID of the SCM to filter by.
         type: string
+      scmids:
+        description: 'ScmIDs adds more scms to scmid: any of them is returned.'
+        items:
+          type: string
+        type: array
       start_time:
         description: |-
           StartTime is the start time for the time range filter.
@@ -1507,6 +1593,10 @@ definitions:
         type: boolean
       url:
         description: URL is the SCM URL to filter by.
+        type: string
+      version:
+        description: Version narrows purl down to the pipelines using that version
+          of the package.
         type: string
     type: object
   server.SourceConfigResponse:
@@ -2725,10 +2815,13 @@ paths:
       - application/json
       description: List all pipeline reports from the database
       parameters:
-      - description: SCM ID
+      - collectionFormat: multi
+        description: SCM ID, repeat it to keep the reports of any of several scms
         in: query
+        items:
+          type: string
         name: scmid
-        type: string
+        type: array
       - description: Limit the number of reports returned, default is 100
         in: query
         name: limit
@@ -2926,10 +3019,13 @@ paths:
     get:
       description: List SCMs data from the database
       parameters:
-      - description: ID of the SCM
+      - collectionFormat: multi
+        description: ID of the SCM, repeat it for several
         in: query
+        items:
+          type: string
         name: scmid
-        type: string
+        type: array
       - description: URL of the SCM
         in: query
         name: url

@@ -98,6 +98,11 @@ type SearchInventoryPackagesRequest struct {
 	Role string `json:"role,omitempty"`
 	// ScmID only keeps the package versions used by that scm.
 	ScmID string `json:"scmid,omitempty"`
+	// ScmIDs adds more scms to scmid: the package versions used by any of them are kept.
+	ScmIDs []string `json:"scmids,omitempty"`
+	// Repositories keeps every branch of these repository urls, alongside scmid and
+	// scmids, such as "https://github.com/updatecli/udash.git".
+	Repositories []string `json:"repositories,omitempty"`
 	// PipelineID only keeps the package versions handled by that pipeline.
 	PipelineID string `json:"pipeline_id,omitempty"`
 	inventorySearchWindow
@@ -113,6 +118,11 @@ type SearchInventoryUsagesRequest struct {
 	Role string `json:"role,omitempty"`
 	// ScmID only keeps the usages of that scm.
 	ScmID string `json:"scmid,omitempty"`
+	// ScmIDs adds more scms to scmid: the usages of any of them are kept.
+	ScmIDs []string `json:"scmids,omitempty"`
+	// Repositories keeps every branch of these repository urls, alongside scmid and
+	// scmids, such as "https://github.com/updatecli/udash.git".
+	Repositories []string `json:"repositories,omitempty"`
 	// PipelineID only keeps the usages of that pipeline.
 	PipelineID string `json:"pipeline_id,omitempty"`
 	inventorySearchWindow
@@ -129,6 +139,11 @@ type SearchInventorySCMPackagesRequest struct {
 	Name string `json:"name,omitempty"`
 	// ScmID only keeps that scm.
 	ScmID string `json:"scmid,omitempty"`
+	// ScmIDs adds more scms to scmid: any of them is kept.
+	ScmIDs []string `json:"scmids,omitempty"`
+	// Repositories keeps every branch of these repository urls, alongside scmid and
+	// scmids, such as "https://github.com/updatecli/udash.git".
+	Repositories []string `json:"repositories,omitempty"`
 	// PipelineID only reads what that pipeline found.
 	PipelineID string `json:"pipeline_id,omitempty"`
 	// Version only keeps the rows where that version is in use or available. Every
@@ -148,19 +163,21 @@ type SearchInventorySCMPackagesRequest struct {
 
 func (r SearchInventorySCMPackagesRequest) params() database.SearchInventorySCMPackagesParams {
 	return database.SearchInventorySCMPackagesParams{
-		Purl:       r.Purl,
-		Types:      r.Types,
-		Name:       r.Name,
-		ScmID:      r.ScmID,
-		PipelineID: r.PipelineID,
-		StartTime:  r.StartTime,
-		EndTime:    r.EndTime,
-		Version:    r.Version,
-		Role:       r.Role,
-		Skipped:    r.Skipped,
-		Outdated:   r.Outdated,
-		Limit:      r.Limit,
-		Page:       r.Page,
+		Purl:         r.Purl,
+		Types:        r.Types,
+		Name:         r.Name,
+		ScmID:        r.ScmID,
+		ScmIDs:       r.ScmIDs,
+		Repositories: r.Repositories,
+		PipelineID:   r.PipelineID,
+		StartTime:    r.StartTime,
+		EndTime:      r.EndTime,
+		Version:      r.Version,
+		Role:         r.Role,
+		Skipped:      r.Skipped,
+		Outdated:     r.Outdated,
+		Limit:        r.Limit,
+		Page:         r.Page,
 	}
 }
 
@@ -273,18 +290,20 @@ func SearchInventoryPackages(c *gin.Context) {
 	}
 
 	searchInventoryPackages(c, database.SearchInventoryPackagesParams{
-		Purl:       req.Purl,
-		Types:      req.Types,
-		Name:       req.Name,
-		Version:    req.Version,
-		Skipped:    req.Skipped,
-		Role:       req.Role,
-		ScmID:      req.ScmID,
-		PipelineID: req.PipelineID,
-		StartTime:  req.StartTime,
-		EndTime:    req.EndTime,
-		Limit:      req.Limit,
-		Page:       req.Page,
+		Purl:         req.Purl,
+		Types:        req.Types,
+		Name:         req.Name,
+		Version:      req.Version,
+		Skipped:      req.Skipped,
+		Role:         req.Role,
+		ScmID:        req.ScmID,
+		ScmIDs:       req.ScmIDs,
+		Repositories: req.Repositories,
+		PipelineID:   req.PipelineID,
+		StartTime:    req.StartTime,
+		EndTime:      req.EndTime,
+		Limit:        req.Limit,
+		Page:         req.Page,
 	})
 }
 
@@ -409,15 +428,17 @@ func SearchInventoryUsages(c *gin.Context) {
 	}
 
 	usages, totalCount, err := database.SearchInventoryUsages(c, database.SearchInventoryUsagesParams{
-		Purl:       req.Purl,
-		Version:    req.Version,
-		Role:       req.Role,
-		ScmID:      req.ScmID,
-		PipelineID: req.PipelineID,
-		StartTime:  req.StartTime,
-		EndTime:    req.EndTime,
-		Limit:      req.Limit,
-		Page:       req.Page,
+		Purl:         req.Purl,
+		Version:      req.Version,
+		Role:         req.Role,
+		ScmID:        req.ScmID,
+		ScmIDs:       req.ScmIDs,
+		Repositories: req.Repositories,
+		PipelineID:   req.PipelineID,
+		StartTime:    req.StartTime,
+		EndTime:      req.EndTime,
+		Limit:        req.Limit,
+		Page:         req.Page,
 	})
 	if err != nil {
 		logrus.Errorf("searching inventory usages: %s", err)
