@@ -99,6 +99,7 @@ type SearchInventoryPackagesRequest struct {
 	// ScmID only keeps the package versions used by that scm.
 	ScmID string `json:"scmid,omitempty"`
 	// ScmIDs adds more scms to scmid: the package versions used by any of them are kept.
+	// "none" adds the package versions used by pipelines running without scm.
 	ScmIDs []string `json:"scmids,omitempty"`
 	// Repositories keeps every branch of these repository urls, alongside scmid and
 	// scmids, such as "https://github.com/updatecli/udash.git".
@@ -118,7 +119,8 @@ type SearchInventoryUsagesRequest struct {
 	Role string `json:"role,omitempty"`
 	// ScmID only keeps the usages of that scm.
 	ScmID string `json:"scmid,omitempty"`
-	// ScmIDs adds more scms to scmid: the usages of any of them are kept.
+	// ScmIDs adds more scms to scmid: the usages of any of them are kept. "none" adds
+	// the usages of pipelines running without scm.
 	ScmIDs []string `json:"scmids,omitempty"`
 	// Repositories keeps every branch of these repository urls, alongside scmid and
 	// scmids, such as "https://github.com/updatecli/udash.git".
@@ -139,7 +141,8 @@ type SearchInventorySCMPackagesRequest struct {
 	Name string `json:"name,omitempty"`
 	// ScmID only keeps that scm.
 	ScmID string `json:"scmid,omitempty"`
-	// ScmIDs adds more scms to scmid: any of them is kept.
+	// ScmIDs adds more scms to scmid: any of them is kept. "none" adds the rows of
+	// pipelines running without scm.
 	ScmIDs []string `json:"scmids,omitempty"`
 	// Repositories keeps every branch of these repository urls, alongside scmid and
 	// scmids, such as "https://github.com/updatecli/udash.git".

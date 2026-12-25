@@ -3182,7 +3182,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scmids": {
-                    "description": "ScmIDs adds more scms to scmid: the package versions used by any of them are kept.",
+                    "description": "ScmIDs adds more scms to scmid: the package versions used by any of them are kept.\n\"none\" adds the package versions used by pipelines running without scm.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -3259,7 +3259,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scmids": {
-                    "description": "ScmIDs adds more scms to scmid: any of them is kept.",
+                    "description": "ScmIDs adds more scms to scmid: any of them is kept. \"none\" adds the rows of\npipelines running without scm.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -3348,7 +3348,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scmids": {
-                    "description": "ScmIDs adds more scms to scmid: any of them is kept.",
+                    "description": "ScmIDs adds more scms to scmid: any of them is kept. \"none\" adds the rows of\npipelines running without scm.",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -3432,7 +3432,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "scmids": {
-                    "description": "ScmIDs adds more scms to scmid: the usages of any of them are kept.",
+                    "description": "ScmIDs adds more scms to scmid: the usages of any of them are kept. \"none\" adds\nthe usages of pipelines running without scm.",
                     "type": "array",
                     "items": {
                         "type": "string"

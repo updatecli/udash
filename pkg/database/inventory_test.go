@@ -854,6 +854,72 @@ func TestInventory(t *testing.T) {
 		assert.ErrorIs(t, err, ErrInvalidParameter)
 	})
 
+	t.Run("none keeps the usages of pipelines running without scm", func(t *testing.T) {
+		reset(t)
+
+		for _, repository := range []string{"app1", "app2"} {
+			_, err := InsertReport(ctx, nginxReport("bump-"+repository, repository, "1.27.3", "1.27.3"), Publisher{})
+			require.NoError(t, err)
+		}
+		local := nginxReport("bump-local", "local", "1.25.0", "1.27.3")
+		local.Targets["dockerfile"].Scm = result.SCM{}
+		_, err := InsertReport(ctx, local, Publisher{})
+		require.NoError(t, err)
+
+		scms, _, err := GetSCM(ctx, GetSCMParams{URL: "https://example.com/app2.git", Branch: "main"})
+		require.NoError(t, err)
+		require.Len(t, scms, 1)
+		app2 := scms[0].ID.String()
+		app1URL := "https://example.com/app1.git"
+
+		inUse := func(t *testing.T, params SearchInventoryUsagesParams) []string {
+			t.Helper()
+			params.Purl = "pkg:docker/library/nginx"
+			params.Role = InventoryRoleInUse
+			usages, total, err := SearchInventoryUsages(ctx, params)
+			require.NoError(t, err)
+			require.Equal(t, len(usages), total)
+			urls := []string{}
+			for _, u := range usages {
+				if u.SCM == nil {
+					urls = append(urls, "")
+					continue
+				}
+				urls = append(urls, u.SCM.URL)
+			}
+			return urls
+		}
+
+		assert.Equal(t, []string{""}, inUse(t, SearchInventoryUsagesParams{ScmID: "none"}), "only the usage without scm")
+		for _, alias := range []string{"null", "nil"} {
+			assert.Equal(t, []string{""}, inUse(t, SearchInventoryUsagesParams{ScmIDs: []string{alias}}), alias)
+		}
+		assert.ElementsMatch(t, []string{"", app1URL},
+			inUse(t, SearchInventoryUsagesParams{ScmIDs: []string{"none"}, Repositories: []string{app1URL}}),
+			"none adds up with a repository")
+		assert.ElementsMatch(t, []string{"", "https://example.com/app2.git"},
+			inUse(t, SearchInventoryUsagesParams{ScmIDs: []string{"none", app2}}),
+			"none adds up with an scm id")
+		assert.ElementsMatch(t, []string{"", app1URL, "https://example.com/app2.git"},
+			inUse(t, SearchInventoryUsagesParams{ScmIDs: []string{"none", app2}, Repositories: []string{app1URL}}),
+			"none adds up with both, without counting one twice")
+
+		packages, _, err := SearchInventoryPackages(ctx, SearchInventoryPackagesParams{ScmIDs: []string{"none"}})
+		require.NoError(t, err)
+		versions := []string{}
+		for _, p := range packages {
+			versions = append(versions, p.Version)
+		}
+		assert.ElementsMatch(t, []string{"1.25.0", "1.27.3"}, versions, "what the pipeline without scm uses and found")
+
+		_, total, err := SearchInventorySCMPackages(ctx, SearchInventorySCMPackagesParams{ScmIDs: []string{"none"}, Repositories: []string{app1URL}})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total, "one row without scm, one for app1")
+
+		_, _, err = SearchInventoryUsages(ctx, SearchInventoryUsagesParams{Purl: "pkg:docker/library/nginx", ScmIDs: []string{"none", "not-a-uuid"}})
+		assert.ErrorIs(t, err, ErrInvalidParameter, "the other ids are still checked")
+	})
+
 	t.Run("publishing again only moves the dates forward", func(t *testing.T) {
 		reset(t)
 

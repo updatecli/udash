@@ -81,10 +81,11 @@ func repositoryList(list []string) ([]string, error) {
 }
 
 // inventoryScmCondition returns the condition keeping the inventory usages of any of
-// the scms, or of any branch of the repositories, on the "u" usage alias. It is empty
-// when neither is given.
+// the scms, or of any branch of the repositories, on the "u" usage alias. "none" (or
+// "null", "nil") keeps the usages of pipelines running without scm, on top of the other
+// scm ids and repositories. It is empty when none of them is given.
 func inventoryScmCondition(single string, list, repositories []string) (string, []any, error) {
-	ids, err := parseScmIDs(single, list)
+	ids, err := scmIDList(single, list)
 	if err != nil {
 		return "", nil, err
 	}
@@ -94,11 +95,37 @@ func inventoryScmCondition(single string, list, repositories []string) (string, 
 		return "", nil, err
 	}
 
-	if len(ids) == 0 && len(urls) == 0 {
-		return "", nil, nil
+	withoutSCM := false
+	parsed := make([]uuid.UUID, 0, len(ids))
+	for _, id := range ids {
+		switch id {
+		case "none", "null", "nil":
+			withoutSCM = true
+			continue
+		}
+		value, err := parseUUIDParameter("scm id", id)
+		if err != nil {
+			return "", nil, err
+		}
+		parsed = append(parsed, value)
 	}
 
 	// One array keeps the condition on the scm_id index: an IN subquery under an OR
 	// would scan every usage.
-	return "u.scm_id = ANY(ARRAY(SELECT id FROM scms WHERE url = ANY(?)) || ?::uuid[])", []any{urls, ids}, nil
+	var condition string
+	var args []any
+	if len(parsed) > 0 || len(urls) > 0 {
+		condition = "u.scm_id = ANY(ARRAY(SELECT id FROM scms WHERE url = ANY(?)) || ?::uuid[])"
+		args = []any{urls, parsed}
+	}
+
+	switch {
+	case withoutSCM && condition != "":
+		// Wrapped, so the OR stays apart from the conditions it is joined to.
+		return "(" + condition + " OR u.scm_id IS NULL)", args, nil
+	case withoutSCM:
+		return "u.scm_id IS NULL", nil, nil
+	}
+
+	return condition, args, nil
 }
