@@ -46,7 +46,7 @@ func TestMigrationsAreReversible(t *testing.T) {
 	require.NoError(t, m.Up())
 
 	// The tables the latest migrations add must be back.
-	for _, table := range []string{"api_tokens", "pipelinereports"} {
+	for _, table := range []string{"api_tokens", "pipelinereports", "inventory_packages", "inventory_usages"} {
 		var exists bool
 		require.NoError(t, DB.QueryRow(ctx,
 			"SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = $1)", table,
