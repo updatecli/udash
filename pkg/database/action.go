@@ -67,11 +67,21 @@ type SearchOpenActionsParams struct {
 	EndTime   string
 	Labels    map[string]string
 	// ScmID restricts the search to the pipelines targeting that scm. An empty value does
-	// not filter anything out, "none" only keeps the pipelines targeting none.
+	// not filter anything out, "none" keeps the pipelines targeting none, on top of
+	// ScmIDs and Repositories.
 	ScmID string
+	// ScmIDs adds more scms to ScmID: the pipelines targeting any of them are kept.
+	ScmIDs []string
+	// Repositories keeps the pipelines targeting any branch of these repository urls,
+	// alongside ScmID and ScmIDs.
+	Repositories []string
 	// Results restricts the search to the actions fed by at least one pipeline whose
 	// latest result is one of them. An empty list does not filter anything out.
 	Results []string
+	// Purl restricts the search to the pipelines handling that package now, according to
+	// the inventory, and Version to the ones using that version of it.
+	Purl    string
+	Version string
 	// Acknowledged returns only the acknowledged actions instead of only the others.
 	Acknowledged bool
 	Limit        int
@@ -93,7 +103,9 @@ type SearchOpenActionsParams struct {
 //
 // It returns one page of actions, the total number of actions matching the request,
 // and the number of acknowledged actions.
-func SearchOpenActions(params SearchOpenActionsParams) ([]OpenActionData, int, int, error) {
+// openActionReports selects the reports SearchOpenActions picks the latest one of every
+// pipeline from: those in its range, with its labels, scms and package.
+func openActionReports(params SearchOpenActionsParams) (bob.BaseQuery[*dialect.SelectQuery], error) {
 	filteredReports := psql.Select(
 		sm.From("pipelineReports"),
 		sm.Columns("id", "pipeline_id", "pipeline_result", "updated_at"),
@@ -107,7 +119,7 @@ func SearchOpenActions(params SearchOpenActionsParams) ([]OpenActionData, int, i
 			StartTime:     params.StartTime,
 			EndTime:       params.EndTime,
 		}); err != nil {
-		return nil, 0, 0, fmt.Errorf("applying updated_at range filter: %w", err)
+		return filteredReports, fmt.Errorf("applying updated_at range filter: %w", err)
 	}
 
 	if len(params.Labels) > 0 {
@@ -116,14 +128,26 @@ func SearchOpenActions(params SearchOpenActionsParams) ([]OpenActionData, int, i
 			Query:  &filteredReports,
 			Labels: params.Labels,
 		}); err != nil {
-			return nil, 0, 0, fmt.Errorf("applying label filter: %w", err)
+			return filteredReports, fmt.Errorf("applying label filter: %w", err)
 		}
 	}
 
-	// Like the scm summary, the scm narrows the reports before the latest one of every
-	// pipeline is picked.
-	if err := applyScmFilter(params.Ctx, &filteredReports, params.ScmID); err != nil {
-		return nil, 0, 0, fmt.Errorf("applying scm filter: %w", err)
+	// Like the scm summary, the scm and the package, which only depends on the pipeline and
+	// its scms, narrow the reports before the latest one of every pipeline is picked.
+	if err := applyScmFilter(&filteredReports, params.ScmID, params.ScmIDs, params.Repositories); err != nil {
+		return filteredReports, fmt.Errorf("applying scm filter: %w", err)
+	}
+	if err := applyInventoryFilter(&filteredReports, "pipelineReports", params.Purl, params.Version); err != nil {
+		return filteredReports, err
+	}
+
+	return filteredReports, nil
+}
+
+func SearchOpenActions(params SearchOpenActionsParams) ([]OpenActionData, int, int, error) {
+	filteredReports, err := openActionReports(params)
+	if err != nil {
+		return nil, 0, 0, err
 	}
 
 	// The latest report of every pipeline is picked from the columns alone, the payload is
@@ -187,6 +211,24 @@ func SearchOpenActions(params SearchOpenActionsParams) ([]OpenActionData, int, i
 		sm.OrderBy(psql.Raw("a.action ->> 'actionUrl'")),
 		sm.OrderBy("l.id"),
 	)
+
+	// A report may target several scms while only some of them use the package, so an
+	// action is only kept when the package is used in its own scm. An action without scm
+	// keeps the report filter alone.
+	if params.Purl != "" {
+		condition, args, err := inventoryUsageCondition("l.pipeline_id", `(
+			u.scm_id IS NULL
+			OR s.scm IS NULL
+			OR u.scm_id IN (
+				SELECT sc.id FROM scms sc
+				WHERE sc.url = s.scm ->> 'URL' AND sc.branch = s.scm -> 'Branch' ->> 'Target'
+			)
+		)`, params.Purl, params.Version)
+		if err != nil {
+			return nil, 0, 0, err
+		}
+		openActions.Apply(sm.Where(psql.Raw(condition, args...)))
+	}
 
 	// The most recent pipeline of an action gives it its title and repository.
 	//

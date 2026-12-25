@@ -22,6 +22,10 @@ type ListSCMsResponse struct {
 type SearchSCMsRequest struct {
 	// ScmID is the ID of the SCM to filter by.
 	ScmID string `json:"scmid"`
+	// ScmIDs adds more scms to scmid: any of them is returned.
+	ScmIDs []string `json:"scmids,omitempty"`
+	// Repositories returns the scms of any of these repository urls, alongside url.
+	Repositories []string `json:"repositories,omitempty"`
 	// StartTime is the start time for the time range filter.
 	// Time format is RFC3339: 2006-01-02T15:04:05Z07:00
 	StartTime string `json:"start_time"`
@@ -38,6 +42,11 @@ type SearchSCMsRequest struct {
 	// filter anything out, true only keeps the pipelines with an open action and false only
 	// the ones without.
 	OpenAction *bool `json:"open_action,omitempty"`
+	// Purl summarizes only the pipelines handling that package now, according to the
+	// package inventory, such as "pkg:docker/library/nginx".
+	Purl string `json:"purl,omitempty"`
+	// Version narrows purl down to the pipelines using that version of the package.
+	Version string `json:"version,omitempty"`
 	// URL is the SCM URL to filter by.
 	URL string `json:"url,omitempty"`
 	// Branch is the SCM branch to filter by.
@@ -96,6 +105,8 @@ func SearchSCMs(c *gin.Context) {
 			Labels:     queryParams.Labels,
 			Results:    queryParams.Results,
 			OpenAction: queryParams.OpenAction,
+			Purl:       queryParams.Purl,
+			Version:    queryParams.Version,
 		})
 		return
 	}
@@ -110,7 +121,7 @@ func SearchSCMs(c *gin.Context) {
 // @Summary List SCMs
 // @Description List SCMs data from the database
 // @Tags SCMs
-// @Param scmid query string false "ID of the SCM"
+// @Param scmid query []string false "ID of the SCM, repeat it for several" collectionFormat(multi)
 // @Param url query string false "URL of the SCM"
 // @Param branch query string false "Branch of the SCM"
 // @Param summary query bool false "Return a summary of the SCMs"
@@ -159,7 +170,7 @@ func ListSCMs(c *gin.Context) {
 	}
 
 	rows, totalCount, err := getSCMRows(c, SearchSCMsRequest{
-		ScmID:     queryValues.Get("scmid"),
+		ScmIDs:    queryValues["scmid"],
 		URL:       queryValues.Get("url"),
 		Branch:    queryValues.Get("branch"),
 		StartTime: startTime,
@@ -202,6 +213,8 @@ func getSCMRows(c *gin.Context, params SearchSCMsRequest) ([]model.SCM, int, err
 
 	return database.GetSCM(c, database.GetSCMParams{
 		ID:     params.ScmID,
+		IDs:    params.ScmIDs,
+		URLs:   params.Repositories,
 		URL:    params.URL,
 		Branch: params.Branch,
 		// An scm which saw no report during the requested range has nothing to show for
@@ -237,6 +250,10 @@ type findSCMSummaryParams struct {
 	// OpenAction restricts the summary to the pipelines which carry an open action, or to
 	// the ones which do not. A nil value does not filter anything out.
 	OpenAction *bool
+	// Purl and Version restrict the summary to the pipelines handling that package, or
+	// that version of it.
+	Purl    string
+	Version string
 }
 
 // findSCMSummary returns a summary of all git repositories detected.
@@ -253,6 +270,8 @@ func findSCMSummary(c *gin.Context, params findSCMSummaryParams) {
 		Labels:                 params.Labels,
 		Results:                params.Results,
 		OpenAction:             params.OpenAction,
+		Purl:                   params.Purl,
+		Version:                params.Version,
 	})
 	if err != nil {
 		logrus.Errorf("getting scm summary failed: %s", err)
