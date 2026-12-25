@@ -40,12 +40,15 @@ type GCResult struct {
 	ConfigConditions int64
 	ConfigTargets    int64
 	ActionAcks       int64
+	// InventoryUsages and InventoryPackages count the package inventory rows.
+	InventoryUsages   int64
+	InventoryPackages int64
 }
 
 func (r GCResult) String() string {
 	return fmt.Sprintf(
-		"%d reports, %d scms, %d labels, %d config sources, %d config conditions, %d config targets, %d action acknowledgements",
-		r.Reports, r.SCMs, r.Labels, r.ConfigSources, r.ConfigConditions, r.ConfigTargets, r.ActionAcks,
+		"%d reports, %d scms, %d labels, %d config sources, %d config conditions, %d config targets, %d action acknowledgements, %d inventory usages, %d inventory packages",
+		r.Reports, r.SCMs, r.Labels, r.ConfigSources, r.ConfigConditions, r.ConfigTargets, r.ActionAcks, r.InventoryUsages, r.InventoryPackages,
 	)
 }
 
@@ -98,6 +101,28 @@ var gcTables = []gcTable{
 		result: func(r *GCResult) *int64 { return &r.Reports },
 	},
 	{
+		// A usage is kept as long as its last report: reports are collected on
+		// updated_at, while a usage is dated from the creation of its report.
+		name: "inventory_usages",
+		stale: `t.last_pipeline_report_at < $1 AND NOT EXISTS (
+	SELECT 1 FROM pipelineReports r WHERE r.id = t.last_report_id AND r.updated_at >= $1
+)`,
+		result: func(r *GCResult) *int64 { return &r.InventoryUsages },
+	},
+	{
+		// A package version goes along with its last usages, read as the usage
+		// collection leaves them so that a dry run counts what a run deletes. A skip
+		// mark is a decision somebody took, so it is kept.
+		name: "inventory_packages",
+		stale: `t.last_pipeline_report_at < $1 AND NOT t.skipped AND NOT EXISTS (
+	SELECT 1 FROM inventory_usages u WHERE u.package_id = t.id AND (
+		u.last_pipeline_report_at >= $1
+		OR EXISTS (SELECT 1 FROM pipelineReports r WHERE r.id = u.last_report_id AND r.updated_at >= $1)
+	)
+)`,
+		result: func(r *GCResult) *int64 { return &r.InventoryPackages },
+	},
+	{
 		name:   "scms",
 		stale:  unreferenced(gcLastReportAt, "r.target_db_scm_ids && ARRAY[t.id]"),
 		result: func(r *GCResult) *int64 { return &r.SCMs },
@@ -131,9 +156,10 @@ var gcTables = []gcTable{
 	},
 }
 
-// GarbageCollect deletes the reports older than the retention, then the scms, labels
-// and resource configs no remaining report references, and the action acknowledgements
-// that expired before the retention cutoff.
+// GarbageCollect deletes the reports older than the retention, the package inventory
+// rows no report found since, then the scms, labels and resource configs no remaining
+// report references, and the action acknowledgements that expired before the retention
+// cutoff.
 //
 // Only one garbage collection deletes at a time across every udash instance sharing
 // the database, the others return ErrGCLocked. A dry run does not take the lock.
@@ -169,8 +195,15 @@ func GarbageCollect(ctx context.Context, params GCParams) (GCResult, error) {
 	}
 
 	for _, table := range gcTables {
-		count, err := collect(ctx, conn, table, cutoff, params.BatchSize, params.DryRun)
-		*table.result(&result) = count
+		// A report published meanwhile can deadlock with a batch. The batches deleted
+		// before stay deleted, the retry carries on from there.
+		total := int64(0)
+		err := retryOnConflict(ctx, func() error {
+			count, err := collect(ctx, conn, table, cutoff, params.BatchSize, params.DryRun)
+			total += count
+			return err
+		})
+		*table.result(&result) = total
 		if err != nil {
 			return result, err
 		}
