@@ -287,6 +287,237 @@ definitions:
         description: Updated_at represent the last update date of the record.
         type: string
     type: object
+  model.InventoryPackage:
+    properties:
+      created_at:
+        description: CreatedAt is when a report found the package version for the
+          first time.
+        type: string
+      id:
+        description: ID is the unique identifier of the package version.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      purl:
+        description: Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.
+        type: string
+      scm_count:
+        description: SCMCount counts the distinct scms using the package version,
+          it is only set by searches.
+        type: integer
+      skipped:
+        description: Skipped tells whether the package version is marked as not to
+          be used.
+        type: boolean
+      skipped_at:
+        description: SkippedAt is when the package version was marked as skipped.
+        type: string
+      skipped_by:
+        description: SkippedBy is who marked the package version as skipped.
+        type: string
+      skipped_reason:
+        description: SkippedReason explains why the package version is skipped.
+        type: string
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      usage_count:
+        description: UsageCount counts the usages of the package version, it is only
+          set by searches.
+        type: integer
+      version:
+        description: 'Version is the normalised version: a leading "v" in front of
+          a digit is dropped.'
+        type: string
+    type: object
+  model.InventoryPurl:
+    properties:
+      available:
+        description: Available lists the versions found available, the most found
+          first.
+        items:
+          $ref: '#/definitions/model.InventoryVersionSummary'
+        type: array
+      in_use:
+        description: InUse lists the versions found in use, the most used first.
+        items:
+          $ref: '#/definitions/model.InventoryVersionSummary'
+        type: array
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      outdated_count:
+        description: OutdatedCount counts those of these scms where a pipeline is
+          behind.
+        type: integer
+      purl:
+        description: Purl is the canonical, versionless package URL.
+        type: string
+      scm_count:
+        description: SCMCount counts the scms handling the package, among those matching
+          the search.
+        type: integer
+      scm_packages:
+        description: SCMPackages lists the first scms handling the package, ordered
+          by repository.
+        items:
+          $ref: '#/definitions/model.InventorySCMPackage'
+        type: array
+    type: object
+  model.InventorySCMPackage:
+    properties:
+      available:
+        description: Available lists the versions the sources of these pipelines found.
+        items:
+          $ref: '#/definitions/model.InventoryPackage'
+        type: array
+      in_use:
+        description: InUse lists the versions the pipelines found in use in the scm.
+        items:
+          $ref: '#/definitions/model.InventoryPackage'
+        type: array
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it there.
+        type: string
+      outdated:
+        description: |-
+          Outdated tells whether a pipeline found a version in use other than the one its
+          source found available.
+        type: boolean
+      pipeline_count:
+        description: PipelineCount counts the pipelines handling the package in the
+          scm.
+        type: integer
+      purl:
+        description: Purl is the canonical, versionless package URL.
+        type: string
+      scm:
+        allOf:
+        - $ref: '#/definitions/model.SCM'
+        description: SCM is the scm, unset for the pipelines running without scm.
+    type: object
+  model.InventorySCMUsage:
+    properties:
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the latest LastPipelineReportAt of its
+          usages.
+        type: string
+      scm:
+        allOf:
+        - $ref: '#/definitions/model.SCM'
+        description: SCM is the scm, unset for the pipelines running without scm.
+      usages:
+        description: Usages lists the pipelines of the scm handling the package version.
+        items:
+          $ref: '#/definitions/model.InventoryUsage'
+        type: array
+    type: object
+  model.InventoryType:
+    properties:
+      package_count:
+        description: PackageCount counts the packages of that type, each version of
+          a package once.
+        type: integer
+      type:
+        description: Type is the purl type, in lower case.
+        type: string
+    type: object
+  model.InventoryUsage:
+    properties:
+      created_at:
+        description: CreatedAt is when the pipeline handled the package version for
+          the first time.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      last_report_id:
+        description: LastReportID is the last report which found the package version.
+        type: string
+      package_id:
+        description: PackageID is the identifier of the package version.
+        type: string
+      pipeline_id:
+        description: PipelineID identifies the pipeline.
+        type: string
+      pipeline_name:
+        description: PipelineName is the name of the pipeline in its last report.
+        type: string
+      purl:
+        description: Purl is the package URL of the package version.
+        type: string
+      role:
+        description: |-
+          Role is how the pipeline handles the package version: "available" for the version
+          a source found, "in_use" for the version a target found in the scm.
+        type: string
+      scm:
+        allOf:
+        - $ref: '#/definitions/model.SCM'
+        description: SCM is the scm of the pipeline, unset when the pipeline runs
+          without scm.
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      version:
+        description: Version is the version of the package version.
+        type: string
+    type: object
+  model.InventoryVersionSummary:
+    properties:
+      created_at:
+        description: CreatedAt is when a report found the package version for the
+          first time.
+        type: string
+      id:
+        description: ID is the unique identifier of the package version.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      purl:
+        description: Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.
+        type: string
+      repository_count:
+        description: |-
+          RepositoryCount counts the scms of the package, among those matching the search,
+          where a pipeline found the version in this role.
+        type: integer
+      scm_count:
+        description: SCMCount counts the distinct scms using the package version,
+          it is only set by searches.
+        type: integer
+      skipped:
+        description: Skipped tells whether the package version is marked as not to
+          be used.
+        type: boolean
+      skipped_at:
+        description: SkippedAt is when the package version was marked as skipped.
+        type: string
+      skipped_by:
+        description: SkippedBy is who marked the package version as skipped.
+        type: string
+      skipped_reason:
+        description: SkippedReason explains why the package version is skipped.
+        type: string
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      usage_count:
+        description: UsageCount counts the usages of the package version, it is only
+          set by searches.
+        type: integer
+      version:
+        description: 'Version is the normalised version: a leading "v" in front of
+          a digit is dropped.'
+        type: string
+    type: object
   model.Label:
     properties:
       created_at:
@@ -598,11 +829,19 @@ definitions:
         description: ID contains a uniq identifier for the source
         type: string
       information:
-        description: Information stores the information detected by the source execution
-          such as a version
+        description: |-
+          Information stores the information detected by the source execution such as a version,
+          as the plugin returned it, before transformers.
         type: string
       name:
         description: Name holds the source name
+        type: string
+      purl:
+        description: |-
+          Purl stores the package URL identifying the package the source queries, without
+          version: the version is Information. It is set by the manifest "purl" setting, or
+          else by the plugin when it knows the package, and is empty otherwise.
+          Sources of different kinds or parameters following the same dependency share it.
         type: string
       result:
         description: "Result holds the source result, accepted values must be one:\n\t\t\t*
@@ -612,6 +851,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/result.SCM'
         description: Scm stores scm information
+      transformedInformation:
+        description: |-
+          TransformedInformation stores the value the source hands to conditions and targets:
+          Information after the source transformers, or Information itself without any.
+          It is empty when the source or its transformers failed.
+        type: string
     type: object
   result.Target:
     properties:
@@ -769,6 +1014,20 @@ definitions:
       message:
         type: string
     type: object
+  server.GetInventoryPackageResponse:
+    properties:
+      package:
+        allOf:
+        - $ref: '#/definitions/model.InventoryPackage'
+        description: Package is the package version.
+      scms:
+        description: |-
+          SCMs lists the scms handling the package version, the most recently found first,
+          each with the pipelines handling it.
+        items:
+          $ref: '#/definitions/model.InventorySCMUsage'
+        type: array
+    type: object
   server.GetPipelineReportByIDResponse:
     properties:
       data:
@@ -788,6 +1047,26 @@ definitions:
         type: array
       total_count:
         type: integer
+    type: object
+  server.ListInventoryPackagesResponse:
+    properties:
+      packages:
+        description: Packages lists the package versions of the requested page.
+        items:
+          $ref: '#/definitions/model.InventoryPackage'
+        type: array
+      total_count:
+        description: TotalCount counts the package versions matching the request,
+          across every page.
+        type: integer
+    type: object
+  server.ListInventoryTypesResponse:
+    properties:
+      types:
+        description: Types lists the purl types, in alphabetical order.
+        items:
+          $ref: '#/definitions/model.InventoryType'
+        type: array
     type: object
   server.ListLabelsResponse:
     properties:
@@ -810,6 +1089,242 @@ definitions:
       total_count:
         description: TotalCount is the total number of SCMs matching the query.
         type: integer
+    type: object
+  server.SearchInventoryPackagesRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the packages whose name contains it, case ignored, such as "nginx"
+          for pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.
+        type: string
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only keeps the package versions handled by that pipeline.
+        type: string
+      purl:
+        description: Purl only keeps the versions of that package, such as "pkg:docker/library/nginx".
+        type: string
+      role:
+        description: Role only keeps the package versions with an "available" or an
+          "in_use" usage.
+        type: string
+      scmid:
+        description: ScmID only keeps the package versions used by that scm.
+        type: string
+      skipped:
+        description: |-
+          Skipped only keeps the skipped package versions when true, the others when false.
+          Unset does not filter anything out.
+        type: boolean
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      types:
+        description: Types only keeps the packages of these purl types, such as "docker".
+        items:
+          type: string
+        type: array
+      version:
+        description: Version only keeps that version. A leading "v" in front of a
+          digit is ignored.
+        type: string
+    type: object
+  server.SearchInventoryPurlsRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the packages whose name contains it, case ignored, such as "nginx"
+          for pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.
+        type: string
+      outdated:
+        description: |-
+          Outdated only keeps the rows where a pipeline uses another version than the one its
+          source found when true, the rows where none does when false.
+        type: boolean
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only reads what that pipeline found.
+        type: string
+      purl:
+        description: Purl only keeps that package, such as "pkg:docker/library/nginx".
+        type: string
+      role:
+        description: |-
+          Role only keeps the rows with an "available" or an "in_use" version matching the
+          other filters.
+        type: string
+      scm_limit:
+        description: SCMLimit is the maximum number of scms returned per package,
+          5 when unset.
+        type: integer
+      scmid:
+        description: ScmID only keeps that scm.
+        type: string
+      skipped:
+        description: |-
+          Skipped only keeps the rows where a matching version is skipped when true, the
+          rows where none is when false.
+        type: boolean
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      types:
+        description: Types only keeps the packages of these purl types, such as "docker".
+        items:
+          type: string
+        type: array
+      version:
+        description: |-
+          Version only keeps the rows where that version is in use or available. Every
+          version of a kept row is still returned.
+        type: string
+    type: object
+  server.SearchInventoryPurlsResponse:
+    properties:
+      purls:
+        description: Purls lists the packages of the requested page.
+        items:
+          $ref: '#/definitions/model.InventoryPurl'
+        type: array
+      total_count:
+        description: TotalCount counts the packages matching the request, across every
+          page.
+        type: integer
+    type: object
+  server.SearchInventorySCMPackagesRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the packages whose name contains it, case ignored, such as "nginx"
+          for pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.
+        type: string
+      outdated:
+        description: |-
+          Outdated only keeps the rows where a pipeline uses another version than the one its
+          source found when true, the rows where none does when false.
+        type: boolean
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only reads what that pipeline found.
+        type: string
+      purl:
+        description: Purl only keeps that package, such as "pkg:docker/library/nginx".
+        type: string
+      role:
+        description: |-
+          Role only keeps the rows with an "available" or an "in_use" version matching the
+          other filters.
+        type: string
+      scmid:
+        description: ScmID only keeps that scm.
+        type: string
+      skipped:
+        description: |-
+          Skipped only keeps the rows where a matching version is skipped when true, the
+          rows where none is when false.
+        type: boolean
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      types:
+        description: Types only keeps the packages of these purl types, such as "docker".
+        items:
+          type: string
+        type: array
+      version:
+        description: |-
+          Version only keeps the rows where that version is in use or available. Every
+          version of a kept row is still returned.
+        type: string
+    type: object
+  server.SearchInventorySCMPackagesResponse:
+    properties:
+      scm_packages:
+        description: SCMPackages lists the rows of the requested page.
+        items:
+          $ref: '#/definitions/model.InventorySCMPackage'
+        type: array
+      total_count:
+        description: TotalCount counts the rows matching the request, across every
+          page.
+        type: integer
+    type: object
+  server.SearchInventoryUsagesRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only keeps the usages of that pipeline.
+        type: string
+      purl:
+        description: Purl is the package to look for, such as "pkg:docker/library/nginx".
+        type: string
+      role:
+        description: Role only keeps the "available" or the "in_use" usages.
+        type: string
+      scmid:
+        description: ScmID only keeps the usages of that scm.
+        type: string
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      version:
+        description: Version only keeps that version. A leading "v" in front of a
+          digit is ignored.
+        type: string
+    required:
+    - purl
+    type: object
+  server.SearchInventoryUsagesResponse:
+    properties:
+      total_count:
+        description: TotalCount counts the usages matching the request, across every
+          page.
+        type: integer
+      usages:
+        description: Usages lists the usages of the requested page.
+        items:
+          $ref: '#/definitions/model.InventoryUsage'
+        type: array
     type: object
   server.SearchLabelsRequest:
     properties:
@@ -1016,6 +1531,20 @@ definitions:
         description: TotalCount is the total number of targets for pagination.
         type: integer
     type: object
+  server.UpdateInventoryPackageRequest:
+    properties:
+      reason:
+        description: |-
+          Reason explains why the package version is skipped. It is ignored when clearing
+          the mark.
+        type: string
+      skipped:
+        description: Skipped marks the package version as not to be used, or clears
+          the mark.
+        type: boolean
+    required:
+    - skipped
+    type: object
   server.WhoamiResponse:
     properties:
       name:
@@ -1074,6 +1603,31 @@ definitions:
         type: string
       name:
         description: name specifies the resource name
+        type: string
+      purl:
+        description: |-
+          purl defines the package URL identifying the package this source follows,
+          without version, such as "pkg:golang/stdlib" or "pkg:docker/library/nginx".
+
+          default:
+            The plugin infers it when it knows the queried package, such as with the
+            dockerimage, npm or githubrelease kinds. It is empty otherwise.
+
+          remarks:
+            * Reports carry it, so tools such as Udash can group the sources following the
+              same dependency, whatever their kind or parameters.
+            * Set it on kinds reading a value from a file, such as yaml or json, or to give
+              sources of different kinds the same identity.
+            * Credentials and query parameters are removed from the registry url of an
+              inferred purl, but a token carried in the url path, as with Cloudsmith or
+              Gemfury registries, cannot be told from the rest of the path and is kept.
+              Setting "purl" keeps the token out of the purl only: the source configuration,
+              also carried by reports, still holds the registry url, so such a report is
+              not safe to share unless its configuration leaves that url out too.
+            * A purl that may carry a secret or a local path is refused. Its qualifiers
+              must be ones of the purl specification, its url qualifiers remote http(s),
+              ssh, git or oci urls without query or fragment, and its other qualifiers
+              and subpath plain values. Credentials in a url are removed.
         type: string
       scmid:
         description: scmid specifies the scm configuration key associated to the current
@@ -1487,6 +2041,316 @@ paths:
       summary: Readiness of the API
       tags:
       - Ping
+  /api/v1beta1/inventory/packages:
+    get:
+      description: List the package versions handled by the pipelines, identified
+        by their versionless package URL (purl) and their version, the most recently
+        found first
+      parameters:
+      - description: Only keep the versions of that package, such as pkg:docker/library/nginx
+        in: query
+        name: purl
+        type: string
+      - description: Only keep the packages whose name contains it, case ignored,
+          such as nginx
+        in: query
+        name: name
+        type: string
+      - description: Only keep that version
+        in: query
+        name: version
+        type: string
+      - description: Only keep the skipped package versions, or the others
+        in: query
+        name: skipped
+        type: boolean
+      - description: Limit the number of package versions returned
+        in: query
+        name: limit
+        type: string
+      - description: Page number for pagination, default is 1
+        in: query
+        name: page
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListInventoryPackagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: List inventory packages
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/packages/{id}:
+    delete:
+      description: Delete a package version along with its usages. The next report
+        finding it adds it back.
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Delete an inventory package
+      tags:
+      - Inventory
+    get:
+      description: Get a package version, along with the scms using it and, for each
+        of them, the pipelines handling it
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.GetInventoryPackageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Get an inventory package
+      tags:
+      - Inventory
+    patch:
+      consumes:
+      - application/json
+      description: Mark a package version as not to be used, or clear the mark. Who
+        marked it is recorded.
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Package changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.UpdateInventoryPackageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.InventoryPackage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Update an inventory package
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/packages/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the package versions handled by the pipelines, the most
+        recently found first
+      parameters:
+      - description: Package filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventoryPackagesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListInventoryPackagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory packages
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/purls/search:
+    post:
+      consumes:
+      - application/json
+      description: 'Search the packages, versions aside, ordered by purl. Each lists
+        its first scms with the versions found in use there next to the versions found
+        available, and a summary of every matching scm: how many there are, how many
+        are behind, and how many find each version.'
+      parameters:
+      - description: Filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventoryPurlsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchInventoryPurlsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory packages with their scms
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/scms/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the packages each scm handles, one row per package and scm,
+        with the versions found in use there next to the versions found available,
+        ordered by package then repository
+      parameters:
+      - description: Filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventorySCMPackagesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchInventorySCMPackagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory packages by scm
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/types:
+    get:
+      description: List the purl types of the inventory, such as docker or golang,
+        each with how many packages it holds, versions aside
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListInventoryTypesResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: List inventory package types
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/usages/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the scms and pipelines handling a package, or a version
+        of it, and when a report last found them
+      parameters:
+      - description: Usage filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventoryUsagesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchInventoryUsagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory usages
+      tags:
+      - Inventory
   /api/v1beta1/pipeline/actions/ack:
     delete:
       description: Bring an acknowledged open action back in the search

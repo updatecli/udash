@@ -57,6 +57,8 @@ const (
 	ErrInternal = "internal server error"
 	// ErrReportNotFound is returned when the requested pipeline report does not exist.
 	ErrReportNotFound = "report not found"
+	// ErrPackageNotFound is returned when the requested inventory package does not exist.
+	ErrPackageNotFound = "package not found"
 
 	// ErrUnauthenticated is returned when a request carries no usable credential.
 	ErrUnauthenticated = "authentication required"

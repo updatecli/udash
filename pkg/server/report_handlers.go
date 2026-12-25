@@ -138,6 +138,12 @@ func SearchPipelineReports(c *gin.Context) {
 		// change is already waiting in a pull request, which a result alone cannot express:
 		// {"results": ["✔"], "open_action": true}.
 		OpenAction *bool `json:"open_action,omitempty"`
+		// Purl filters reports by the pipelines handling that package, according to the
+		// package inventory, such as "pkg:docker/library/nginx". This is optional.
+		Purl string `json:"purl,omitempty"`
+		// Version narrows the purl filter down to a version of the package. It requires
+		// purl and latest.
+		Version string `json:"version,omitempty"`
 	}
 
 	queryParams := queryData{}
@@ -173,6 +179,8 @@ func SearchPipelineReports(c *gin.Context) {
 			Labels:      queryParams.Labels,
 			Results:     queryParams.Results,
 			OpenAction:  queryParams.OpenAction,
+			Purl:        queryParams.Purl,
+			Version:     queryParams.Version,
 		},
 	)
 	if err != nil {

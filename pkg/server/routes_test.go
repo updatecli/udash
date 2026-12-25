@@ -44,6 +44,15 @@ func TestAPIRouteGuards(t *testing.T) {
 		{http.MethodPost, "/pipeline/reports", "write"},
 		{http.MethodPut, "/pipeline/reports/:id", "write"},
 		{http.MethodDelete, "/pipeline/reports/:id", "write"},
+		{http.MethodGet, "/inventory/packages", "read"},
+		{http.MethodGet, "/inventory/packages/:id", "read"},
+		{http.MethodPost, "/inventory/packages/search", "read"},
+		{http.MethodPost, "/inventory/usages/search", "read"},
+		{http.MethodPost, "/inventory/scms/search", "read"},
+		{http.MethodGet, "/inventory/types", "read"},
+		{http.MethodPost, "/inventory/purls/search", "read"},
+		{http.MethodPatch, "/inventory/packages/:id", "ack"},
+		{http.MethodDelete, "/inventory/packages/:id", "admin"},
 		{http.MethodPost, "/tokens", "token"},
 		{http.MethodGet, "/tokens", "token"},
 		{http.MethodDelete, "/tokens/:id", "token"},
@@ -57,7 +66,7 @@ func TestAPIRouteGuards(t *testing.T) {
 		visibility string
 		open       map[string]bool
 	}{
-		{"no authentication", false, "", map[string]bool{"read": true, "ack": true, "write": true}},
+		{"no authentication", false, "", map[string]bool{"read": true, "ack": true, "write": true, "admin": true}},
 		{"public", true, VisibilityPublic, map[string]bool{"read": true}},
 		{"private", true, VisibilityPrivate, map[string]bool{}},
 		{"unknown visibility fails closed", true, "bogus", map[string]bool{}},
