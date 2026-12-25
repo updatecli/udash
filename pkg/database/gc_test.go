@@ -113,7 +113,7 @@ func TestGarbageCollect(t *testing.T) {
 	seed := func(t *testing.T, oldReports int) gcSeed {
 		t.Helper()
 		_, err := DB.Exec(ctx,
-			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets")
+			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets, inventory_usages, inventory_packages")
 		require.NoError(t, err)
 
 		s := gcSeed{deleted: map[string][]string{}, kept: map[string][]string{}}
@@ -255,6 +255,78 @@ func TestGarbageCollect(t *testing.T) {
 		run, err := GarbageCollect(ctx, GCParams{MaxHistoryDays: maxHistoryDays, BatchSize: 5000})
 		require.NoError(t, err)
 		assert.Equal(t, s.want, run)
+	})
+
+	t.Run("deletes the inventory rows no report found since the retention", func(t *testing.T) {
+		_, err := DB.Exec(ctx,
+			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets, inventory_usages, inventory_packages")
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_, err := DB.Exec(ctx, "TRUNCATE inventory_usages, inventory_packages")
+			require.NoError(t, err)
+		})
+
+		insertPackage := func(t *testing.T, name string, lastReportAt time.Time, skipped bool) string {
+			t.Helper()
+			id := ""
+			require.NoError(t, DB.QueryRow(ctx, `INSERT INTO inventory_packages
+				(purl, version, skipped, created_at, updated_at, last_pipeline_report_at)
+				VALUES ($1, '1.0.0', $2, $3, $3, $3) RETURNING id`,
+				"pkg:generic/"+name, skipped, lastReportAt).Scan(&id))
+			return id
+		}
+
+		insertUsage := func(t *testing.T, packageID, pipelineID string, lastReportAt time.Time) {
+			t.Helper()
+			_, err := DB.Exec(ctx, `INSERT INTO inventory_usages
+				(package_id, role, pipeline_id, last_report_id, created_at, updated_at, last_pipeline_report_at)
+				VALUES ($1, 'in_use', $2, uuid_generate_v4(), $3, $3, $3)`,
+				packageID, pipelineID, lastReportAt)
+			require.NoError(t, err)
+		}
+
+		onlyOld := insertPackage(t, "only-old", old, false)
+		insertUsage(t, onlyOld, "a", old)
+
+		skipped := insertPackage(t, "skipped", old, true)
+		insertUsage(t, skipped, "a", old)
+
+		stillUsed := insertPackage(t, "still-used", recent, false)
+		insertUsage(t, stillUsed, "a", old)
+		insertUsage(t, stillUsed, "b", recent)
+
+		// Not something InsertReport writes, but a recent usage must keep its package.
+		recentUsageOnly := insertPackage(t, "recent-usage-only", old, false)
+		insertUsage(t, recentUsageOnly, "a", recent)
+
+		// The usage of a report created before the cutoff, but updated since, is kept
+		// along with its report.
+		updatedID, err := InsertReport(ctx, reports.Report{Name: "gc", ID: "gc", Result: result.SUCCESS}, Publisher{})
+		require.NoError(t, err)
+		_, err = DB.Exec(ctx, "UPDATE pipelineReports SET created_at = $1, updated_at = $2 WHERE id = $3", old, recent, updatedID)
+		require.NoError(t, err)
+		updatedReport := insertPackage(t, "updated-report", old, false)
+		_, err = DB.Exec(ctx, `INSERT INTO inventory_usages
+			(package_id, role, pipeline_id, last_report_id, created_at, updated_at, last_pipeline_report_at)
+			VALUES ($1, 'in_use', 'gc', $2, $3, $3, $3)`, updatedReport, updatedID, old)
+		require.NoError(t, err)
+
+		want := GCResult{InventoryUsages: 3, InventoryPackages: 1}
+
+		dryRun, err := GarbageCollect(ctx, GCParams{MaxHistoryDays: maxHistoryDays, BatchSize: 5000, DryRun: true})
+		require.NoError(t, err)
+		assert.Equal(t, want, dryRun)
+
+		run, err := GarbageCollect(ctx, GCParams{MaxHistoryDays: maxHistoryDays, BatchSize: 1})
+		require.NoError(t, err)
+		assert.Equal(t, want, run)
+
+		assert.Zero(t, countRows(t, "inventory_packages", []string{onlyOld}))
+		assert.Equal(t, 4, countRows(t, "inventory_packages", []string{skipped, stillUsed, recentUsageOnly, updatedReport}))
+
+		usages := 0
+		require.NoError(t, DB.QueryRow(ctx, "SELECT count(*) FROM inventory_usages").Scan(&usages))
+		assert.Equal(t, 3, usages)
 	})
 
 	t.Run("deletes the action acknowledgements expired before the retention", func(t *testing.T) {
