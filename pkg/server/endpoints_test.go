@@ -723,6 +723,35 @@ func TestEndpoints(t *testing.T) {
 					entry(0, map[string]any{"✔": float64(1), "✗": float64(1)}),
 				), assert.Equal)
 			})
+
+			// "none" adds the reports without any scm to the ones matching the other scm
+			// ids and repositories, each report counted once.
+			for name, filter := range map[string]map[string]any{
+				"without any scm or with an scm id":        {"scmid": "none", "scmids": []string{scmID}},
+				"without any scm or with a repository":     {"scmids": []string{"none"}, "repositories": []string{"https://example.com/summary.git"}},
+				"without any scm, an scm id or repository": {"scmids": []string{"none", scmID}, "repositories": []string{"https://example.com/summary.git"}},
+			} {
+				t.Run(name, func(t *testing.T) {
+					filter["days"] = 1
+					resp := doPostRequest(t, srv, summaryPath, filter)
+
+					assertJSONResponse(t, resp, want("day", 3,
+						entry(0, map[string]any{"✔": float64(2), "✗": float64(1)}),
+					), assert.Equal)
+				})
+			}
+
+			t.Run("without any scm or with an unknown repository", func(t *testing.T) {
+				resp := doPostRequest(t, srv, summaryPath, map[string]any{
+					"days":         1,
+					"scmid":        "none",
+					"repositories": []string{"https://example.com/unknown.git"},
+				})
+
+				assertJSONResponse(t, resp, want("day", 2,
+					entry(0, map[string]any{"✔": float64(1), "✗": float64(1)}),
+				), assert.Equal)
+			})
 		})
 
 		t.Run("with an invalid number of days", func(t *testing.T) {

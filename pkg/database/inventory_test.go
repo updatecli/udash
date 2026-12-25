@@ -2,6 +2,8 @@ package database
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -573,6 +575,283 @@ func TestInventory(t *testing.T) {
 
 		groups := GroupInventoryUsagesBySCM(usages)
 		assert.Len(t, groups, 3)
+	})
+
+	t.Run("the scm summary and the open actions follow a package", func(t *testing.T) {
+		reset(t)
+
+		for _, r := range []struct{ repository, inUse string }{{"app1", "1.27.2"}, {"app2", "1.27.3"}} {
+			_, err := InsertReport(ctx, nginxReport("bump-"+r.repository, r.repository, r.inUse, "1.27.3"), Publisher{})
+			require.NoError(t, err)
+		}
+		redis := nginxReport("bump-app3", "app3", "7.0.0", "7.2.0")
+		redis.Sources["nginx"].Purl = "pkg:docker/library/redis"
+		_, err := InsertReport(ctx, redis, Publisher{})
+		require.NoError(t, err)
+
+		rows, _, err := GetSCM(ctx, GetSCMParams{})
+		require.NoError(t, err)
+
+		totals := func(purl, version string) map[string]int {
+			t.Helper()
+			dataset, err := GetSCMSummary(GetSCMSummaryParams{Ctx: ctx, ScmRows: rows, MonitoringDurationDays: 1, Purl: purl, Version: version})
+			require.NoError(t, err)
+			out := map[string]int{}
+			for url, branches := range dataset.Data {
+				for _, data := range branches {
+					out[url] += data.TotalResult
+				}
+			}
+			return out
+		}
+
+		all := totals("", "")
+		assert.Equal(t, 1, all["https://example.com/app3.git"])
+
+		nginx := totals("pkg:docker/library/nginx", "")
+		assert.Equal(t, 1, nginx["https://example.com/app1.git"])
+		assert.Equal(t, 1, nginx["https://example.com/app2.git"])
+		assert.Equal(t, 0, nginx["https://example.com/app3.git"], "a pipeline not handling the package is left out")
+
+		inUse := totals("pkg:docker/library/nginx", "1.27.2")
+		assert.Equal(t, 1, inUse["https://example.com/app1.git"])
+		assert.Equal(t, 0, inUse["https://example.com/app2.git"], "a pipeline using another version is left out")
+
+		_, err = GetSCMSummary(GetSCMSummaryParams{Ctx: ctx, ScmRows: rows, MonitoringDurationDays: 1, Version: "1.27.2"})
+		assert.ErrorIs(t, err, ErrInvalidParameter, "a version requires a purl")
+
+		count := func(purl string) int {
+			t.Helper()
+			entries, _, err := SearchReportsSummary(ReportSummaryParams{Ctx: ctx, Days: 1, Purl: purl})
+			require.NoError(t, err)
+			n := 0
+			for _, entry := range entries {
+				for _, c := range entry.Results {
+					n += c
+				}
+			}
+			return n
+		}
+		assert.Equal(t, 3, count(""))
+		assert.Equal(t, 2, count("pkg:docker/library/nginx"), "the activity summary follows the package too")
+
+		_, total, _, err := SearchOpenActions(SearchOpenActionsParams{Ctx: ctx, Options: ReportSearchOptions{Days: 1}, Purl: "pkg:docker/library/nginx"})
+		require.NoError(t, err)
+		assert.Zero(t, total, "none of these reports opened an action")
+		_, _, _, err = SearchOpenActions(SearchOpenActionsParams{Ctx: ctx, Options: ReportSearchOptions{Days: 1}, Purl: "nginx"})
+		assert.ErrorIs(t, err, ErrInvalidParameter)
+	})
+
+	t.Run("the package filters only credit the scms using it", func(t *testing.T) {
+		reset(t)
+
+		// One pipeline bumps nginx in app and redis in lib, with one pull request each.
+		targetID := func(key string) string {
+			sum := sha256.Sum256([]byte(key))
+			return hex.EncodeToString(sum[:])
+		}
+		report := nginxReport("bump", "app", "1.27.2", "1.27.3")
+		report.Sources["redis"] = &result.Source{
+			Result: result.SUCCESS, Information: "7.2.0", TransformedInformation: "7.2.0", Purl: "pkg:docker/library/redis",
+		}
+		report.Targets["lib"] = &result.Target{
+			SourceID: "redis", Result: result.SUCCESS, Information: "7.0.0",
+			Scm: result.SCM{URL: "https://example.com/lib.git", Branch: result.GitBranch{Source: "main", Working: "main", Target: "main"}},
+		}
+		report.Actions = map[string]*reports.Action{
+			"app": {ID: "app", Link: "https://example.com/app/pull/1", Targets: []reports.ActionTarget{{ID: targetID("dockerfile")}}},
+			"lib": {ID: "lib", Link: "https://example.com/lib/pull/1", Targets: []reports.ActionTarget{{ID: targetID("lib")}}},
+		}
+		_, err := InsertReport(ctx, report, Publisher{})
+		require.NoError(t, err)
+
+		rows, _, err := GetSCM(ctx, GetSCMParams{})
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		dataset, err := GetSCMSummary(GetSCMSummaryParams{Ctx: ctx, ScmRows: rows, MonitoringDurationDays: 1, Purl: "pkg:docker/library/nginx"})
+		require.NoError(t, err)
+		totals := map[string]int{}
+		for url, branches := range dataset.Data {
+			for _, data := range branches {
+				totals[url] += data.TotalResult
+			}
+		}
+		assert.Equal(t, 1, totals["https://example.com/app.git"])
+		assert.Zero(t, totals["https://example.com/lib.git"], "lib does not use nginx")
+
+		actions, _, _, err := SearchOpenActions(SearchOpenActionsParams{Ctx: ctx, Options: ReportSearchOptions{Days: 1}, Purl: "pkg:docker/library/nginx"})
+		require.NoError(t, err)
+		urls := []string{}
+		for _, a := range actions {
+			urls = append(urls, a.URL)
+		}
+		assert.Equal(t, []string{"https://example.com/app/pull/1"}, urls, "the lib pull request does not touch nginx")
+
+		actions, _, _, err = SearchOpenActions(SearchOpenActionsParams{Ctx: ctx, Options: ReportSearchOptions{Days: 1}})
+		require.NoError(t, err)
+		assert.Len(t, actions, 2)
+	})
+
+	t.Run("several scms filter together", func(t *testing.T) {
+		reset(t)
+
+		for _, repository := range []string{"app1", "app2", "infra"} {
+			_, err := InsertReport(ctx, nginxReport("bump-"+repository, repository, "1.27.3", "1.27.3"), Publisher{})
+			require.NoError(t, err)
+		}
+
+		scmID := func(repository string) string {
+			t.Helper()
+			scms, _, err := GetSCM(ctx, GetSCMParams{URL: "https://example.com/" + repository + ".git", Branch: "main"})
+			require.NoError(t, err)
+			require.Len(t, scms, 1)
+			return scms[0].ID.String()
+		}
+		app1, app2 := scmID("app1"), scmID("app2")
+
+		usages, total, err := SearchInventoryUsages(ctx, SearchInventoryUsagesParams{
+			Purl:   "pkg:docker/library/nginx",
+			Role:   InventoryRoleInUse,
+			ScmID:  app1,
+			ScmIDs: []string{app2, app1},
+		})
+		require.NoError(t, err)
+		require.Equal(t, 2, total, "scmid and scmids add up, without counting one twice")
+		urls := []string{}
+		for _, u := range usages {
+			urls = append(urls, u.SCM.URL)
+		}
+		assert.ElementsMatch(t, []string{"https://example.com/app1.git", "https://example.com/app2.git"}, urls)
+
+		packages, _, err := SearchInventoryPackages(ctx, SearchInventoryPackagesParams{ScmIDs: []string{app1, app2}})
+		require.NoError(t, err)
+		require.Len(t, packages, 1)
+
+		rows, total, err := SearchInventorySCMPackages(ctx, SearchInventorySCMPackagesParams{ScmIDs: []string{app1, app2}})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total, "one row per scm asked for")
+		assert.Len(t, rows, 2)
+
+		reportsFound, total, err := SearchLatestReports(SearchLatestReportsParams{
+			Ctx:     ctx,
+			Latest:  true,
+			ScmIDs:  []string{app1, app2},
+			Options: ReportSearchOptions{Days: 1},
+		})
+		require.NoError(t, err)
+		require.Equal(t, 2, total)
+		ids := []string{}
+		for _, r := range reportsFound {
+			ids = append(ids, r.Report.ID)
+		}
+		assert.ElementsMatch(t, []string{"bump-app1", "bump-app2"}, ids)
+
+		// A repository keeps every branch of it: a second branch of app1 joins.
+		onV2 := nginxReport("bump-app1-v2", "app1", "1.27.3", "1.27.3")
+		onV2.Targets["dockerfile"].Scm.Branch = result.GitBranch{Source: "v2", Working: "v2", Target: "v2"}
+		_, err = InsertReport(ctx, onV2, Publisher{})
+		require.NoError(t, err)
+		app1URL := "https://example.com/app1.git"
+
+		usages, total, err = SearchInventoryUsages(ctx, SearchInventoryUsagesParams{
+			Purl:         "pkg:docker/library/nginx",
+			Role:         InventoryRoleInUse,
+			Repositories: []string{app1URL, " " + app1URL, "https://example.com/unknown.git"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, 2, total, "both branches of the repository")
+		branches := []string{}
+		for _, u := range usages {
+			assert.Equal(t, app1URL, u.SCM.URL)
+			branches = append(branches, u.SCM.Branch)
+		}
+		assert.ElementsMatch(t, []string{"main", "v2"}, branches)
+
+		_, total, err = SearchInventoryUsages(ctx, SearchInventoryUsagesParams{
+			Purl:         "pkg:docker/library/nginx",
+			Role:         InventoryRoleInUse,
+			ScmIDs:       []string{app2},
+			Repositories: []string{app1URL},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 3, total, "scm ids and repositories add up")
+
+		rows, total, err = SearchInventorySCMPackages(ctx, SearchInventorySCMPackagesParams{Repositories: []string{app1URL}})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total, "one row per branch of the repository")
+		assert.Len(t, rows, 2)
+
+		packages, _, err = SearchInventoryPackages(ctx, SearchInventoryPackagesParams{Repositories: []string{"https://example.com/unknown.git"}})
+		require.NoError(t, err)
+		assert.Empty(t, packages)
+
+		_, total, err = SearchLatestReports(SearchLatestReportsParams{
+			Ctx:          ctx,
+			Latest:       true,
+			Repositories: []string{app1URL},
+			Options:      ReportSearchOptions{Days: 1},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total)
+
+		_, total, err = SearchLatestReports(SearchLatestReportsParams{
+			Ctx:          ctx,
+			Latest:       true,
+			ScmIDs:       []string{app2},
+			Repositories: []string{app1URL},
+			Options:      ReportSearchOptions{Days: 1},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 3, total)
+
+		_, total, err = SearchLatestReports(SearchLatestReportsParams{
+			Ctx: ctx, Latest: true, ScmID: "none", Repositories: []string{app1URL}, Options: ReportSearchOptions{Days: 1},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total, "none adds the reports without any scm, here none, to the repository")
+
+		manyRepositories := make([]string, MaxRepositories+1)
+		for i := range manyRepositories {
+			manyRepositories[i] = fmt.Sprintf("https://example.com/r%d.git", i)
+		}
+		_, _, err = SearchInventoryPackages(ctx, SearchInventoryPackagesParams{Repositories: manyRepositories})
+		assert.ErrorIs(t, err, ErrInvalidParameter)
+
+		scms, total, err := GetSCM(ctx, GetSCMParams{URLs: []string{app1URL}})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total)
+		assert.Len(t, scms, 2)
+
+		// The scm search, under the reports summary, keeps what matches either list too.
+		scms, total, err = GetSCM(ctx, GetSCMParams{IDs: []string{app2}, URLs: []string{app1URL}})
+		require.NoError(t, err)
+		assert.Equal(t, 3, total, "both branches of app1, and app2")
+		assert.Len(t, scms, 3)
+
+		scms, total, err = GetSCM(ctx, GetSCMParams{IDs: []string{app1, app2}})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total)
+		assert.Len(t, scms, 2)
+
+		_, total, err = GetSCM(ctx, GetSCMParams{ID: app1, IDs: []string{app2}})
+		require.NoError(t, err)
+		assert.Equal(t, 2, total, "id and ids add up")
+
+		tooMany := make([]string, MaxScmIDs+1)
+		for i := range tooMany {
+			tooMany[i] = uuid.NewString()
+		}
+		_, _, err = SearchInventoryPackages(ctx, SearchInventoryPackagesParams{ScmIDs: tooMany})
+		assert.ErrorIs(t, err, ErrInvalidParameter)
+		_, _, err = SearchInventoryUsages(ctx, SearchInventoryUsagesParams{Purl: "pkg:docker/library/nginx", ScmIDs: []string{"not-a-uuid"}})
+		assert.ErrorIs(t, err, ErrInvalidParameter)
+		_, total, err = SearchLatestReports(SearchLatestReportsParams{
+			Ctx: ctx, Latest: true, ScmIDs: []string{"none", app1}, Options: ReportSearchOptions{Days: 1},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 1, total, "none combines with scm ids")
+		_, _, err = GetSCM(ctx, GetSCMParams{IDs: tooMany})
+		assert.ErrorIs(t, err, ErrInvalidParameter)
 	})
 
 	t.Run("publishing again only moves the dates forward", func(t *testing.T) {

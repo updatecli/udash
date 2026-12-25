@@ -1108,8 +1108,12 @@ const docTemplate = `{
                 "summary": "List all pipeline reports",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "SCM ID",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "SCM ID, repeat it to keep the reports of any of several scms",
                         "name": "scmid",
                         "in": "query"
                     },
@@ -1401,8 +1405,12 @@ const docTemplate = `{
                 "summary": "List SCMs",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "ID of the SCM",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "ID of the SCM, repeat it for several",
                         "name": "scmid",
                         "in": "query"
                     },
@@ -3158,6 +3166,13 @@ const docTemplate = `{
                     "description": "Purl only keeps the versions of that package, such as \"pkg:docker/library/nginx\".",
                     "type": "string"
                 },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "role": {
                     "description": "Role only keeps the package versions with an \"available\" or an \"in_use\" usage.",
                     "type": "string"
@@ -3165,6 +3180,13 @@ const docTemplate = `{
                 "scmid": {
                     "description": "ScmID only keeps the package versions used by that scm.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: the package versions used by any of them are kept.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "skipped": {
                     "description": "Skipped only keeps the skipped package versions when true, the others when false.\nUnset does not filter anything out.",
@@ -3217,6 +3239,13 @@ const docTemplate = `{
                     "description": "Purl only keeps that package, such as \"pkg:docker/library/nginx\".",
                     "type": "string"
                 },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "role": {
                     "description": "Role only keeps the rows with an \"available\" or an \"in_use\" version matching the\nother filters.",
                     "type": "string"
@@ -3228,6 +3257,13 @@ const docTemplate = `{
                 "scmid": {
                     "description": "ScmID only keeps that scm.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: any of them is kept.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "skipped": {
                     "description": "Skipped only keeps the rows where a matching version is skipped when true, the\nrows where none is when false.",
@@ -3296,6 +3332,13 @@ const docTemplate = `{
                     "description": "Purl only keeps that package, such as \"pkg:docker/library/nginx\".",
                     "type": "string"
                 },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "role": {
                     "description": "Role only keeps the rows with an \"available\" or an \"in_use\" version matching the\nother filters.",
                     "type": "string"
@@ -3303,6 +3346,13 @@ const docTemplate = `{
                 "scmid": {
                     "description": "ScmID only keeps that scm.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: any of them is kept.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "skipped": {
                     "description": "Skipped only keeps the rows where a matching version is skipped when true, the\nrows where none is when false.",
@@ -3366,6 +3416,13 @@ const docTemplate = `{
                     "description": "Purl is the package to look for, such as \"pkg:docker/library/nginx\".",
                     "type": "string"
                 },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "role": {
                     "description": "Role only keeps the \"available\" or the \"in_use\" usages.",
                     "type": "string"
@@ -3373,6 +3430,13 @@ const docTemplate = `{
                 "scmid": {
                     "description": "ScmID only keeps the usages of that scm.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: the usages of any of them are kept.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "start_time": {
                     "description": "StartTime and EndTime only keep what a report found within that range.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
@@ -3490,6 +3554,17 @@ const docTemplate = `{
                     "description": "OpenAction filters reports by whether they carry an action left open, such as a\npull request still waiting to be merged. This is optional: unset does not filter\nanything out, true only counts the reports with an open action and false only the\nones without.\n\nThe same breakdown is reported without filtering anything out under the open_actions\nkey of every bucket.",
                     "type": "boolean"
                 },
+                "purl": {
+                    "description": "Purl counts only the reports which held a source following that package, such as\n\"pkg:docker/library/nginx\", according to each report. It counts every run, so it\ntakes no version.",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories counts the reports targeting any branch of these repository urls,\nalongside scmid and scmids.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "results": {
                     "description": "Results is a list of pipeline results to filter reports by, such as\n\"✔\", \"✗\", \"⚠\" or \"-\". A report is counted when its result is any of them.\nAn empty list does not filter anything out.",
                     "type": "array",
@@ -3500,6 +3575,13 @@ const docTemplate = `{
                 "scmid": {
                     "description": "ScmID is the ID of the SCM to filter reports by.\nUse \"none\" to only count the reports which are not attached to any SCM.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: the reports targeting any of them are counted.\n\"none\" adds the reports which are not attached to any SCM.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "start_time": {
                     "description": "StartTime is the start time for the time range filter.\nTime format is: 2006-01-02 15:04:05Z07:00",
@@ -3561,6 +3643,17 @@ const docTemplate = `{
                     "description": "Page is the page number for pagination.",
                     "type": "integer"
                 },
+                "purl": {
+                    "description": "Purl summarizes only the pipelines handling that package now, according to the\npackage inventory, such as \"pkg:docker/library/nginx\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories returns the scms of any of these repository urls, alongside url.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "results": {
                     "description": "Results filters SCM summaries by pipeline result, such as \"✔\", \"✗\", \"⚠\" or\n\"-\". An empty list does not filter anything out.",
                     "type": "array",
@@ -3572,6 +3665,13 @@ const docTemplate = `{
                     "description": "ScmID is the ID of the SCM to filter by.",
                     "type": "string"
                 },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: any of them is returned.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "start_time": {
                     "description": "StartTime is the start time for the time range filter.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
                     "type": "string"
@@ -3582,6 +3682,10 @@ const docTemplate = `{
                 },
                 "url": {
                     "description": "URL is the SCM URL to filter by.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version narrows purl down to the pipelines using that version of the package.",
                     "type": "string"
                 }
             }

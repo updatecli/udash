@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,19 +88,24 @@ func SearchReport(ctx context.Context, id string) (*model.PipelineReport, error)
 	return &report, nil
 }
 
+// SearchLatestReportsParams are the filters of SearchLatestReports. ScmIDs adds more
+// scms to ScmID, and Repositories every branch of these repository urls: the reports
+// targeting any of them are kept.
 type SearchLatestReportsParams struct {
-	Ctx         context.Context
-	ScmID       string
-	SourceID    string
-	ConditionID string
-	TargetID    string
-	Options     ReportSearchOptions
-	StartTime   string
-	EndTime     string
-	Limit       int
-	Page        int
-	Latest      bool
-	Labels      map[string]string
+	Ctx          context.Context
+	ScmID        string
+	ScmIDs       []string
+	Repositories []string
+	SourceID     string
+	ConditionID  string
+	TargetID     string
+	Options      ReportSearchOptions
+	StartTime    string
+	EndTime      string
+	Limit        int
+	Page         int
+	Latest       bool
+	Labels       map[string]string
 	// Results restricts the search to the reports whose pipeline result is one of
 	// them. An empty list does not filter anything out.
 	Results []string
@@ -181,7 +187,7 @@ func SearchLatestReports(params SearchLatestReportsParams) ([]SearchLatestReport
 		}
 	}
 
-	if err := applyScmFilter(params.Ctx, &query, params.ScmID); err != nil {
+	if err := applyScmFilter(&query, params.ScmID, params.ScmIDs, params.Repositories); err != nil {
 		return nil, 0, err
 	}
 
@@ -416,8 +422,15 @@ type ReportSummaryParams struct {
 	// StartTime and EndTime define an explicit time range, both must be provided.
 	StartTime string
 	EndTime   string
-	// ScmID restricts the summary to the reports of a specific scm.
-	ScmID string
+	// ScmID restricts the summary to the reports of a specific scm, ScmIDs to the
+	// reports of any of several, and Repositories to any branch of these repository urls.
+	ScmID        string
+	ScmIDs       []string
+	Repositories []string
+	// Purl restricts the summary to the reports which held a source following that
+	// package, according to each report: like the reports search through the history, it
+	// counts every run, so it cannot filter on a version.
+	Purl string
 	// Labels restricts the summary to the reports matching those labels.
 	Labels map[string]string
 	// Results restricts the summary to the reports whose pipeline result is one of
@@ -494,7 +507,12 @@ func SearchReportsSummary(params ReportSummaryParams) ([]ReportResultSummaryEntr
 		sm.OrderBy(dateTrunc),
 	)
 
-	if err := applyScmFilter(params.Ctx, &query, params.ScmID); err != nil {
+	if err := applyScmFilter(&query, params.ScmID, params.ScmIDs, params.Repositories); err != nil {
+		return nil, 0, err
+	}
+
+	// Only with a purl does the summary read the payload of the reports in the range.
+	if err := applyReportPurlFilter(&query, params.Purl, ""); err != nil {
 		return nil, 0, err
 	}
 
@@ -1140,53 +1158,55 @@ func applyOpenActionFilter(query *bob.BaseQuery[*dialect.SelectQuery], openActio
 	query.Apply(sm.Where(psql.Raw("NOT " + openActionSQLExpr)))
 }
 
-// applyScmFilter restricts the given query to the reports associated to a specific scm.
-// An empty scmID does not filter anything while "none", "null", or "nil" only keeps
-// the reports which are not associated to any scm.
-func applyScmFilter(ctx context.Context, query *bob.BaseQuery[*dialect.SelectQuery], scmID string) error {
+// applyScmFilter keeps the reports targeting any of the scms, or any branch of the
+// repository urls. Neither does not filter anything out. "none" keeps the reports
+// targeting no scm, on top of the other scm ids and repositories. An scm id or a
+// repository which does not exist matches nothing.
+func applyScmFilter(query *bob.BaseQuery[*dialect.SelectQuery], single string, list, repositories []string) error {
+	ids, err := scmIDList(single, list)
+	if err != nil {
+		return err
+	}
 
-	switch scmID {
-	case "":
-	case "none", "null", "nil":
-		// psql.Quote would quote the whole expression as a column identifier,
-		// so the cardinality call must be passed as a raw expression.
-		query.Apply(
-			sm.Where(
-				psql.Or(
-					psql.Raw("cardinality(target_db_scm_ids) = 0"),
-					psql.Quote("target_db_scm_ids").IsNull(),
-				),
-			),
-		)
+	urls, err := repositoryList(repositories)
+	if err != nil {
+		return err
+	}
 
-	default:
-		scm, _, err := GetSCM(ctx, GetSCMParams{ID: scmID})
+	withoutSCM := false
+	parsed := make([]string, 0, len(ids))
+	for _, id := range ids {
+		switch id {
+		case "none", "null", "nil":
+			withoutSCM = true
+			continue
+		}
+		value, err := parseUUIDParameter("scm id", id)
 		if err != nil {
-			logrus.Errorf("get scm data: %s", err)
 			return err
 		}
+		parsed = append(parsed, value.String())
+	}
 
-		switch len(scm) {
-		case 1:
-			query.Apply(
-				sm.Where(
-					psql.Raw(`target_db_scm_ids && ?`, fmt.Sprintf("{%s}", scm[0].ID.String())),
-				),
-			)
-		default:
-			// Zero rows means the caller asked for an scm which does not exist, and more
-			// than one should be impossible since the id is the primary key. Either way the
-			// filter cannot be built, and matching nothing is the only safe answer: applying
-			// no predicate at all would widen the query to every report instead of narrowing
-			// it to none.
-			if len(scm) == 0 {
-				logrus.Errorf("scm data not found")
-			} else {
-				logrus.Errorf("unexpected behavior: multiple scms found")
-			}
+	// The conditions are wrapped so their OR stays apart from the other where clauses.
+	conditions := []string{}
+	args := []any{}
+	if withoutSCM {
+		conditions = append(conditions, "cardinality(target_db_scm_ids) = 0", "target_db_scm_ids IS NULL")
+	}
 
-			query.Apply(sm.Where(psql.Raw("false")))
-		}
+	scmArray := fmt.Sprintf("{%s}", strings.Join(parsed, ","))
+	switch {
+	case len(urls) > 0:
+		conditions = append(conditions, "target_db_scm_ids && (ARRAY(SELECT id FROM scms WHERE url = ANY(?)) || ?::uuid[])")
+		args = append(args, urls, scmArray)
+	case len(parsed) > 0:
+		conditions = append(conditions, "target_db_scm_ids && ?")
+		args = append(args, scmArray)
+	}
+
+	if len(conditions) > 0 {
+		query.Apply(sm.Where(psql.Raw("("+strings.Join(conditions, " OR ")+")", args...)))
 	}
 
 	return nil

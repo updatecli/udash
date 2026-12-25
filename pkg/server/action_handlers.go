@@ -50,10 +50,20 @@ func SearchOpenActions(c *gin.Context) {
 		Labels map[string]string `json:"labels,omitempty"`
 		// ScmID only keeps the pipelines targeting that scm, such as a repository branch
 		ScmID string `json:"scmid"`
+		// ScmIDs adds more scms to scmid: the pipelines targeting any of them are kept.
+		ScmIDs []string `json:"scmids,omitempty"`
+		// Repositories keeps the pipelines targeting any branch of these repository urls,
+		// alongside scmid and scmids.
+		Repositories []string `json:"repositories,omitempty"`
 		// Results only keeps the actions fed by at least one pipeline whose latest result
 		// is one of them, such as "✔", "✗", "⚠" or "-". An empty list does not filter
 		// anything out.
 		Results []string `json:"results,omitempty"`
+		// Purl only keeps the actions of the pipelines handling that package now, according
+		// to the package inventory, such as "pkg:docker/library/nginx".
+		Purl string `json:"purl,omitempty"`
+		// Version narrows purl down to the pipelines using that version of the package.
+		Version string `json:"version,omitempty"`
 		// Acknowledged returns only the acknowledged actions instead of only the others.
 		Acknowledged bool `json:"acknowledged"`
 	}
@@ -83,7 +93,11 @@ func SearchOpenActions(c *gin.Context) {
 			EndTime:      queryParams.EndTime,
 			Labels:       queryParams.Labels,
 			ScmID:        queryParams.ScmID,
+			ScmIDs:       queryParams.ScmIDs,
+			Repositories: queryParams.Repositories,
 			Results:      queryParams.Results,
+			Purl:         queryParams.Purl,
+			Version:      queryParams.Version,
 			Acknowledged: queryParams.Acknowledged,
 			Limit:        queryParams.Limit,
 			Page:         queryParams.Page,
