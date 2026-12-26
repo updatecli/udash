@@ -78,6 +78,503 @@
                 }
             }
         },
+        "/api/v1beta1/inventory/packages": {
+            "get": {
+                "description": "List the package versions handled by the pipelines, identified by their versionless package URL (purl) and their version, the most recently found first",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List inventory packages",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only keep the versions of that package, such as pkg:docker/library/nginx",
+                        "name": "purl",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only keep the packages whose name contains it, case ignored, such as nginx",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only keep that version",
+                        "name": "version",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Only keep the skipped package versions, or the others",
+                        "name": "skipped",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Limit the number of package versions returned",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Page number for pagination, default is 1",
+                        "name": "page",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.ListInventoryPackagesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/packages/search": {
+            "post": {
+                "description": "Search the package versions handled by the pipelines, the most recently found first",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Search inventory packages",
+                "parameters": [
+                    {
+                        "description": "Package filters",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventoryPackagesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.ListInventoryPackagesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/packages/{id}": {
+            "get": {
+                "description": "Get a package version, along with the scms using it and, for each of them, the pipelines handling it",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Get an inventory package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.GetInventoryPackageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete a package version along with its usages. The next report finding it adds it back.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Delete an inventory package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "description": "Mark a package version as not to be used, or clear the mark. Who marked it is recorded.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Update an inventory package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Package changes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.UpdateInventoryPackageRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/model.InventoryPackage"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/packages/{id}/vulnerabilities": {
+            "get": {
+                "description": "List the advisories the vulnerability databases report against a package version, the most severe first, and when each database was last asked about it",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List the vulnerabilities of an inventory package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.ListPackageVulnerabilitiesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/purls/search": {
+            "post": {
+                "description": "Search the packages, versions aside, ordered by purl. Each lists its first scms with the versions found in use there next to the versions found available, and a summary of every matching scm: how many there are, how many are behind, and how many find each version.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Search inventory packages with their scms",
+                "parameters": [
+                    {
+                        "description": "Filters",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventoryPurlsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventoryPurlsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/scms/search": {
+            "post": {
+                "description": "Search the packages each scm handles, one row per package and scm, with the versions found in use there next to the versions found available, ordered by package then repository",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Search inventory packages by scm",
+                "parameters": [
+                    {
+                        "description": "Filters",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventorySCMPackagesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventorySCMPackagesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/types": {
+            "get": {
+                "description": "List the purl types of the inventory, such as docker or golang, each with how many packages it holds, versions aside",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List inventory package types",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.ListInventoryTypesResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/inventory/usages/search": {
+            "post": {
+                "description": "Search the scms and pipelines handling a package, or a version of it, and when a report last found them",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Search inventory usages",
+                "parameters": [
+                    {
+                        "description": "Usage filters",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventoryUsagesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchInventoryUsagesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1beta1/pipeline/actions/ack": {
             "put": {
                 "description": "Leave an open action out of the search for a number of days, or until the worst result of its pipelines is no longer the given one",
@@ -650,8 +1147,12 @@
                 "summary": "List all pipeline reports",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "SCM ID",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "SCM ID, repeat it to keep the reports of any of several scms",
                         "name": "scmid",
                         "in": "query"
                     },
@@ -943,8 +1444,12 @@
                 "summary": "List SCMs",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "ID of the SCM",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "ID of the SCM, repeat it for several",
                         "name": "scmid",
                         "in": "query"
                     },
@@ -1244,6 +1749,165 @@
                         "BearerAuth": []
                     }
                 ]
+            }
+        },
+        "/api/v1beta1/vulnerabilities/search": {
+            "post": {
+                "description": "Search the advisories the vulnerability databases report against the package versions of the inventory, the most severe first. An advisory known to several databases is listed once per database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Vulnerabilities"
+                ],
+                "summary": "Search vulnerabilities",
+                "parameters": [
+                    {
+                        "description": "Vulnerability filters",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchVulnerabilitiesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchVulnerabilitiesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/vulnerabilities/{id}": {
+            "get": {
+                "description": "Get an advisory by id or alias, such as a CVE, as each vulnerability database reports it, with the package versions of the inventory it affects. The query parameters narrow those package versions as the same filters of a search do, so the package count matches the search's.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Vulnerabilities"
+                ],
+                "summary": "Get a vulnerability",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Advisory id or alias, such as CVE-2024-45338 or GHSA-w32m-9786-jp63",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the versions of that package, such as pkg:golang/golang.org/x/net",
+                        "name": "purl",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only list the packages of these purl types, such as npm",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the packages whose name contains it, case ignored",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list that version of the package",
+                        "name": "version",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only list the package versions used by these scms, none for the pipelines running without scm",
+                        "name": "scmid",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only list the package versions used in a branch of these repository urls",
+                        "name": "repository",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the package versions the advisory was first reported against at or after that time, such as 2026-12-26 09:00:00+01:00",
+                        "name": "detected_after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the package versions the advisory was first reported against before that time",
+                        "name": "detected_before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the package versions some pipeline handles in that role, in_use or available",
+                        "name": "role",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.GetVulnerabilityResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
             }
         },
         "/api/v1beta1/whoami": {
@@ -1618,6 +2282,324 @@
                 }
             }
         },
+        "model.InventoryPackage": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt is when a report found the package version for the first time.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the unique identifier of the package version.",
+                    "type": "string"
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.",
+                    "type": "string"
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the distinct scms using the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "description": "Skipped tells whether the package version is marked as not to be used.",
+                    "type": "boolean"
+                },
+                "skipped_at": {
+                    "description": "SkippedAt is when the package version was marked as skipped.",
+                    "type": "string"
+                },
+                "skipped_by": {
+                    "description": "SkippedBy is who marked the package version as skipped.",
+                    "type": "string"
+                },
+                "skipped_reason": {
+                    "description": "SkippedReason explains why the package version is skipped.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the row last changed.",
+                    "type": "string"
+                },
+                "usage_count": {
+                    "description": "UsageCount counts the usages of the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "version": {
+                    "description": "Version is the normalised version: a leading \"v\" in front of a digit is dropped.",
+                    "type": "string"
+                },
+                "vulnerability": {
+                    "description": "Vulnerability is the status of the package version against the enabled vulnerability\ndatabases. It is only set by searches, and only when one is enabled.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryVulnerabilityStatus"
+                        }
+                    ]
+                }
+            }
+        },
+        "model.InventoryPurl": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available lists the versions found available, the most found first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryVersionSummary"
+                    }
+                },
+                "in_use": {
+                    "description": "InUse lists the versions found in use, the most used first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryVersionSummary"
+                    }
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it.",
+                    "type": "string"
+                },
+                "outdated_count": {
+                    "description": "OutdatedCount counts those of these scms where a pipeline is behind.",
+                    "type": "integer"
+                },
+                "purl": {
+                    "description": "Purl is the canonical, versionless package URL.",
+                    "type": "string"
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms handling the package, among those matching the search.",
+                    "type": "integer"
+                },
+                "scm_packages": {
+                    "description": "SCMPackages lists the first scms handling the package, ordered by repository.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventorySCMPackage"
+                    }
+                }
+            }
+        },
+        "model.InventorySCMPackage": {
+            "type": "object",
+            "properties": {
+                "available": {
+                    "description": "Available lists the versions the sources of these pipelines found.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryPackage"
+                    }
+                },
+                "in_use": {
+                    "description": "InUse lists the versions the pipelines found in use in the scm.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryPackage"
+                    }
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it there.",
+                    "type": "string"
+                },
+                "outdated": {
+                    "description": "Outdated tells whether a pipeline found a version in use other than the one its\nsource found available.",
+                    "type": "boolean"
+                },
+                "pipeline_count": {
+                    "description": "PipelineCount counts the pipelines handling the package in the scm.",
+                    "type": "integer"
+                },
+                "purl": {
+                    "description": "Purl is the canonical, versionless package URL.",
+                    "type": "string"
+                },
+                "scm": {
+                    "description": "SCM is the scm, unset for the pipelines running without scm.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.SCM"
+                        }
+                    ]
+                }
+            }
+        },
+        "model.InventorySCMUsage": {
+            "type": "object",
+            "properties": {
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the latest LastPipelineReportAt of its usages.",
+                    "type": "string"
+                },
+                "scm": {
+                    "description": "SCM is the scm, unset for the pipelines running without scm.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.SCM"
+                        }
+                    ]
+                },
+                "usages": {
+                    "description": "Usages lists the pipelines of the scm handling the package version.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryUsage"
+                    }
+                }
+            }
+        },
+        "model.InventoryType": {
+            "type": "object",
+            "properties": {
+                "package_count": {
+                    "description": "PackageCount counts the packages of that type, each version of a package once.",
+                    "type": "integer"
+                },
+                "type": {
+                    "description": "Type is the purl type, in lower case.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.InventoryUsage": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt is when the pipeline handled the package version for the first time.",
+                    "type": "string"
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it.",
+                    "type": "string"
+                },
+                "last_report_id": {
+                    "description": "LastReportID is the last report which found the package version.",
+                    "type": "string"
+                },
+                "package_id": {
+                    "description": "PackageID is the identifier of the package version.",
+                    "type": "string"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID identifies the pipeline.",
+                    "type": "string"
+                },
+                "pipeline_name": {
+                    "description": "PipelineName is the name of the pipeline in its last report.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the package URL of the package version.",
+                    "type": "string"
+                },
+                "role": {
+                    "description": "Role is how the pipeline handles the package version: \"available\" for the version\na source found, \"in_use\" for the version a target found in the scm.",
+                    "type": "string"
+                },
+                "scm": {
+                    "description": "SCM is the scm of the pipeline, unset when the pipeline runs without scm.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.SCM"
+                        }
+                    ]
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the row last changed.",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version is the version of the package version.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.InventoryVersionSummary": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt is when a report found the package version for the first time.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the unique identifier of the package version.",
+                    "type": "string"
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.",
+                    "type": "string"
+                },
+                "repository_count": {
+                    "description": "RepositoryCount counts the scms of the package, among those matching the search,\nwhere a pipeline found the version in this role.",
+                    "type": "integer"
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the distinct scms using the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "description": "Skipped tells whether the package version is marked as not to be used.",
+                    "type": "boolean"
+                },
+                "skipped_at": {
+                    "description": "SkippedAt is when the package version was marked as skipped.",
+                    "type": "string"
+                },
+                "skipped_by": {
+                    "description": "SkippedBy is who marked the package version as skipped.",
+                    "type": "string"
+                },
+                "skipped_reason": {
+                    "description": "SkippedReason explains why the package version is skipped.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the row last changed.",
+                    "type": "string"
+                },
+                "usage_count": {
+                    "description": "UsageCount counts the usages of the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "version": {
+                    "description": "Version is the normalised version: a leading \"v\" in front of a digit is dropped.",
+                    "type": "string"
+                },
+                "vulnerability": {
+                    "description": "Vulnerability is the status of the package version against the enabled vulnerability\ndatabases. It is only set by searches, and only when one is enabled.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryVulnerabilityStatus"
+                        }
+                    ]
+                }
+            }
+        },
+        "model.InventoryVulnerabilityStatus": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count counts the advisories affecting the version.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is the severity of the most severe of them.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is \"affected\", \"clear\" when a database knows no advisory, \"pending\" when none\nwas asked yet, \"failed\" when the ones asked could not tell, or \"unsupported\" when\nnone is asked about the version.",
+                    "type": "string"
+                }
+            }
+        },
         "model.Label": {
             "type": "object",
             "properties": {
@@ -1644,6 +2626,120 @@
                 "value": {
                     "description": "Value is the value associated with the label",
                     "type": "string"
+                }
+            }
+        },
+        "model.PackageVulnerability": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "description": "Affected lists the packages the advisory covers, as the source reports them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityAffected"
+                    }
+                },
+                "aliases": {
+                    "description": "Aliases lists the identifiers of the same advisory elsewhere, such as its CVE.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt is when udash recorded the advisory first.",
+                    "type": "string"
+                },
+                "cvss_score": {
+                    "description": "CVSSScore is the CVSS base score, unset when the source gives no CVSS vector.",
+                    "type": "number"
+                },
+                "cvss_vector": {
+                    "description": "CVSSVector is the CVSS vector the score is computed from.",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "Details describes the advisory, in markdown.",
+                    "type": "string"
+                },
+                "detected_at": {
+                    "description": "DetectedAt is when the source reported the advisory against the version first.",
+                    "type": "string"
+                },
+                "first_detected_at": {
+                    "description": "FirstDetectedAt is when udash first linked the advisory to one of the package\nversions counted by PackageCount. It is only set by searches.",
+                    "type": "string"
+                },
+                "fixed_versions": {
+                    "description": "FixedVersions lists the versions of the package fixing the advisory.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.",
+                    "type": "string"
+                },
+                "modified_at": {
+                    "description": "ModifiedAt is when the source last changed the advisory.",
+                    "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount counts the package versions of the inventory the advisory affects,\nit is only set by searches.",
+                    "type": "integer"
+                },
+                "published_at": {
+                    "description": "PublishedAt is when the source published the advisory.",
+                    "type": "string"
+                },
+                "purl_count": {
+                    "type": "integer"
+                },
+                "purls": {
+                    "description": "Purls names, in order, the first versionless purls of the package versions counted\nby PackageCount, and PurlCount counts them all. They are only set by searches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References lists links about the advisory.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityReference"
+                    }
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms using the package versions counted by PackageCount, and\nWithoutSCM tells whether some pipeline uses them without any scm. Only the usages\nmatching the search count. They are only set by searches.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low or unknown.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database the advisory comes from, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "source_url": {
+                    "description": "SourceURL is the page of the advisory at its source.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is a one line description of the advisory.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when udash last updated the advisory.",
+                    "type": "string"
+                },
+                "withdrawn_at": {
+                    "description": "WithdrawnAt is when the source withdrew the advisory, unset when it stands.",
+                    "type": "string"
+                },
+                "without_scm": {
+                    "type": "boolean"
                 }
             }
         },
@@ -1744,6 +2840,350 @@
                 "url": {
                     "description": "URL is the Git repository URL",
                     "type": "string"
+                }
+            }
+        },
+        "model.Vulnerability": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "description": "Affected lists the packages the advisory covers, as the source reports them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityAffected"
+                    }
+                },
+                "aliases": {
+                    "description": "Aliases lists the identifiers of the same advisory elsewhere, such as its CVE.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt is when udash recorded the advisory first.",
+                    "type": "string"
+                },
+                "cvss_score": {
+                    "description": "CVSSScore is the CVSS base score, unset when the source gives no CVSS vector.",
+                    "type": "number"
+                },
+                "cvss_vector": {
+                    "description": "CVSSVector is the CVSS vector the score is computed from.",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "Details describes the advisory, in markdown.",
+                    "type": "string"
+                },
+                "first_detected_at": {
+                    "description": "FirstDetectedAt is when udash first linked the advisory to one of the package\nversions counted by PackageCount. It is only set by searches.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.",
+                    "type": "string"
+                },
+                "modified_at": {
+                    "description": "ModifiedAt is when the source last changed the advisory.",
+                    "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount counts the package versions of the inventory the advisory affects,\nit is only set by searches.",
+                    "type": "integer"
+                },
+                "published_at": {
+                    "description": "PublishedAt is when the source published the advisory.",
+                    "type": "string"
+                },
+                "purl_count": {
+                    "type": "integer"
+                },
+                "purls": {
+                    "description": "Purls names, in order, the first versionless purls of the package versions counted\nby PackageCount, and PurlCount counts them all. They are only set by searches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References lists links about the advisory.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityReference"
+                    }
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms using the package versions counted by PackageCount, and\nWithoutSCM tells whether some pipeline uses them without any scm. Only the usages\nmatching the search count. They are only set by searches.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low or unknown.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database the advisory comes from, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "source_url": {
+                    "description": "SourceURL is the page of the advisory at its source.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is a one line description of the advisory.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when udash last updated the advisory.",
+                    "type": "string"
+                },
+                "withdrawn_at": {
+                    "description": "WithdrawnAt is when the source withdrew the advisory, unset when it stands.",
+                    "type": "string"
+                },
+                "without_scm": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.VulnerabilityAffected": {
+            "type": "object",
+            "properties": {
+                "ecosystem": {
+                    "description": "Ecosystem and Name identify the package in the source.",
+                    "type": "string"
+                },
+                "fixed": {
+                    "description": "Fixed lists the versions fixing the advisory.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "last_affected": {
+                    "description": "LastAffected lists the last versions affected, for the ranges with no fix.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the versionless package URL of the package, when the source gives one.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.VulnerabilityDetail": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "description": "Affected lists the packages the advisory covers, as the source reports them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityAffected"
+                    }
+                },
+                "aliases": {
+                    "description": "Aliases lists the identifiers of the same advisory elsewhere, such as its CVE.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt is when udash recorded the advisory first.",
+                    "type": "string"
+                },
+                "cvss_score": {
+                    "description": "CVSSScore is the CVSS base score, unset when the source gives no CVSS vector.",
+                    "type": "number"
+                },
+                "cvss_vector": {
+                    "description": "CVSSVector is the CVSS vector the score is computed from.",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "Details describes the advisory, in markdown.",
+                    "type": "string"
+                },
+                "first_detected_at": {
+                    "description": "FirstDetectedAt is when udash first linked the advisory to one of the package\nversions counted by PackageCount. It is only set by searches.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.",
+                    "type": "string"
+                },
+                "modified_at": {
+                    "description": "ModifiedAt is when the source last changed the advisory.",
+                    "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount counts the package versions of the inventory the advisory affects,\nit is only set by searches.",
+                    "type": "integer"
+                },
+                "packages": {
+                    "description": "Packages lists the affected package versions.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerablePackage"
+                    }
+                },
+                "published_at": {
+                    "description": "PublishedAt is when the source published the advisory.",
+                    "type": "string"
+                },
+                "purl_count": {
+                    "type": "integer"
+                },
+                "purls": {
+                    "description": "Purls names, in order, the first versionless purls of the package versions counted\nby PackageCount, and PurlCount counts them all. They are only set by searches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References lists links about the advisory.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityReference"
+                    }
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms using the package versions counted by PackageCount, and\nWithoutSCM tells whether some pipeline uses them without any scm. Only the usages\nmatching the search count. They are only set by searches.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low or unknown.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database the advisory comes from, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "source_url": {
+                    "description": "SourceURL is the page of the advisory at its source.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is a one line description of the advisory.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when udash last updated the advisory.",
+                    "type": "string"
+                },
+                "withdrawn_at": {
+                    "description": "WithdrawnAt is when the source withdrew the advisory, unset when it stands.",
+                    "type": "string"
+                },
+                "without_scm": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.VulnerabilityReference": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "description": "Type tells what the link is, such as ADVISORY, FIX or REPORT.",
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.VulnerabilityScan": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "Error is why the source could not tell about the package version, empty on success.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the source was last asked.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.VulnerablePackage": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt is when a report found the package version for the first time.",
+                    "type": "string"
+                },
+                "detected_at": {
+                    "description": "DetectedAt is when the source reported the advisory against the version first.",
+                    "type": "string"
+                },
+                "fixed_versions": {
+                    "description": "FixedVersions lists the versions of the package fixing the advisory.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID is the unique identifier of the package version.",
+                    "type": "string"
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.",
+                    "type": "string"
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the distinct scms using the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "description": "Skipped tells whether the package version is marked as not to be used.",
+                    "type": "boolean"
+                },
+                "skipped_at": {
+                    "description": "SkippedAt is when the package version was marked as skipped.",
+                    "type": "string"
+                },
+                "skipped_by": {
+                    "description": "SkippedBy is who marked the package version as skipped.",
+                    "type": "string"
+                },
+                "skipped_reason": {
+                    "description": "SkippedReason explains why the package version is skipped.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the row last changed.",
+                    "type": "string"
+                },
+                "usage_count": {
+                    "description": "UsageCount counts the usages of the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "version": {
+                    "description": "Version is the normalised version: a leading \"v\" in front of a digit is dropped.",
+                    "type": "string"
+                },
+                "vulnerability": {
+                    "description": "Vulnerability is the status of the package version against the enabled vulnerability\ndatabases. It is only set by searches, and only when one is enabled.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryVulnerabilityStatus"
+                        }
+                    ]
                 }
             }
         },
@@ -2045,11 +3485,15 @@
                     "type": "string"
                 },
                 "information": {
-                    "description": "Information stores the information detected by the source execution such as a version",
+                    "description": "Information stores the information detected by the source execution such as a version,\nas the plugin returned it, before transformers.",
                     "type": "string"
                 },
                 "name": {
                     "description": "Name holds the source name",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl stores the package URL identifying the package the source queries, without\nversion: the version is Information. It is set by the manifest \"purl\" setting, or\nelse by the plugin when it knows the package, and is empty otherwise.\nSources of different kinds or parameters following the same dependency share it.",
                     "type": "string"
                 },
                 "result": {
@@ -2063,6 +3507,10 @@
                             "$ref": "#/definitions/result.SCM"
                         }
                     ]
+                },
+                "transformedInformation": {
+                    "description": "TransformedInformation stores the value the source hands to conditions and targets:\nInformation after the source transformers, or Information itself without any.\nIt is empty when the source or its transformers failed.",
+                    "type": "string"
                 }
             }
         },
@@ -2270,6 +3718,26 @@
                 }
             }
         },
+        "server.GetInventoryPackageResponse": {
+            "type": "object",
+            "properties": {
+                "package": {
+                    "description": "Package is the package version.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryPackage"
+                        }
+                    ]
+                },
+                "scms": {
+                    "description": "SCMs lists the scms handling the package version, the most recently found first,\neach with the pipelines handling it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventorySCMUsage"
+                    }
+                }
+            }
+        },
         "server.GetPipelineReportByIDResponse": {
             "type": "object",
             "properties": {
@@ -2301,6 +3769,46 @@
                 }
             }
         },
+        "server.GetVulnerabilityResponse": {
+            "type": "object",
+            "properties": {
+                "vulnerabilities": {
+                    "description": "Vulnerabilities lists the advisory as each vulnerability database reports it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityDetail"
+                    }
+                }
+            }
+        },
+        "server.ListInventoryPackagesResponse": {
+            "type": "object",
+            "properties": {
+                "packages": {
+                    "description": "Packages lists the package versions of the requested page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryPackage"
+                    }
+                },
+                "total_count": {
+                    "description": "TotalCount counts the package versions matching the request, across every page.",
+                    "type": "integer"
+                }
+            }
+        },
+        "server.ListInventoryTypesResponse": {
+            "type": "object",
+            "properties": {
+                "types": {
+                    "description": "Types lists the purl types, in alphabetical order.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryType"
+                    }
+                }
+            }
+        },
         "server.ListLabelsResponse": {
             "type": "object",
             "properties": {
@@ -2317,6 +3825,25 @@
                 }
             }
         },
+        "server.ListPackageVulnerabilitiesResponse": {
+            "type": "object",
+            "properties": {
+                "scans": {
+                    "description": "Scans tells when each vulnerability database was last asked about the package version.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityScan"
+                    }
+                },
+                "vulnerabilities": {
+                    "description": "Vulnerabilities lists the advisories, the most severe first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.PackageVulnerability"
+                    }
+                }
+            }
+        },
         "server.ListSCMsResponse": {
             "type": "object",
             "properties": {
@@ -2330,6 +3857,330 @@
                 "total_count": {
                     "description": "TotalCount is the total number of SCMs matching the query.",
                     "type": "integer"
+                }
+            }
+        },
+        "server.SearchInventoryPackagesRequest": {
+            "type": "object",
+            "properties": {
+                "end_time": {
+                    "type": "string"
+                },
+                "limit": {
+                    "description": "Limit is the maximum number of results to return, unset returns them all.",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name only keeps the packages whose name contains it, case ignored, such as \"nginx\"\nfor pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.",
+                    "type": "string"
+                },
+                "page": {
+                    "description": "Page is the page number for pagination, starting at 1.",
+                    "type": "integer"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID only keeps the package versions handled by that pipeline.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl only keeps the versions of that package, such as \"pkg:docker/library/nginx\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role": {
+                    "description": "Role only keeps the package versions with an \"available\" or an \"in_use\" usage.",
+                    "type": "string"
+                },
+                "scmid": {
+                    "description": "ScmID only keeps the package versions used by that scm.",
+                    "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: the package versions used by any of them are kept.\n\"none\" adds the package versions used by pipelines running without scm.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "skipped": {
+                    "description": "Skipped only keeps the skipped package versions when true, the others when false.\nUnset does not filter anything out.",
+                    "type": "boolean"
+                },
+                "start_time": {
+                    "description": "StartTime and EndTime only keep what a report found within that range.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
+                    "type": "string"
+                },
+                "types": {
+                    "description": "Types only keeps the packages of these purl types, such as \"docker\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "description": "Version only keeps that version. A leading \"v\" in front of a digit is ignored.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchInventoryPurlsRequest": {
+            "type": "object",
+            "properties": {
+                "end_time": {
+                    "type": "string"
+                },
+                "limit": {
+                    "description": "Limit is the maximum number of results to return, unset returns them all.",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name only keeps the packages whose name contains it, case ignored, such as \"nginx\"\nfor pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.",
+                    "type": "string"
+                },
+                "outdated": {
+                    "description": "Outdated only keeps the rows where a pipeline uses another version than the one its\nsource found when true, the rows where none does when false.",
+                    "type": "boolean"
+                },
+                "page": {
+                    "description": "Page is the page number for pagination, starting at 1.",
+                    "type": "integer"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID only reads what that pipeline found.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl only keeps that package, such as \"pkg:docker/library/nginx\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role": {
+                    "description": "Role only keeps the rows with an \"available\" or an \"in_use\" version matching the\nother filters.",
+                    "type": "string"
+                },
+                "scm_limit": {
+                    "description": "SCMLimit is the maximum number of scms returned per package, 5 when unset.",
+                    "type": "integer"
+                },
+                "scmid": {
+                    "description": "ScmID only keeps that scm.",
+                    "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: any of them is kept. \"none\" adds the rows of\npipelines running without scm.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "skipped": {
+                    "description": "Skipped only keeps the rows where a matching version is skipped when true, the\nrows where none is when false.",
+                    "type": "boolean"
+                },
+                "start_time": {
+                    "description": "StartTime and EndTime only keep what a report found within that range.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
+                    "type": "string"
+                },
+                "types": {
+                    "description": "Types only keeps the packages of these purl types, such as \"docker\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "description": "Version only keeps the rows where that version is in use or available. Every\nversion of a kept row is still returned.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchInventoryPurlsResponse": {
+            "type": "object",
+            "properties": {
+                "purls": {
+                    "description": "Purls lists the packages of the requested page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryPurl"
+                    }
+                },
+                "total_count": {
+                    "description": "TotalCount counts the packages matching the request, across every page.",
+                    "type": "integer"
+                }
+            }
+        },
+        "server.SearchInventorySCMPackagesRequest": {
+            "type": "object",
+            "properties": {
+                "end_time": {
+                    "type": "string"
+                },
+                "limit": {
+                    "description": "Limit is the maximum number of results to return, unset returns them all.",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name only keeps the packages whose name contains it, case ignored, such as \"nginx\"\nfor pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.",
+                    "type": "string"
+                },
+                "outdated": {
+                    "description": "Outdated only keeps the rows where a pipeline uses another version than the one its\nsource found when true, the rows where none does when false.",
+                    "type": "boolean"
+                },
+                "page": {
+                    "description": "Page is the page number for pagination, starting at 1.",
+                    "type": "integer"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID only reads what that pipeline found.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl only keeps that package, such as \"pkg:docker/library/nginx\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role": {
+                    "description": "Role only keeps the rows with an \"available\" or an \"in_use\" version matching the\nother filters.",
+                    "type": "string"
+                },
+                "scmid": {
+                    "description": "ScmID only keeps that scm.",
+                    "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: any of them is kept. \"none\" adds the rows of\npipelines running without scm.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "skipped": {
+                    "description": "Skipped only keeps the rows where a matching version is skipped when true, the\nrows where none is when false.",
+                    "type": "boolean"
+                },
+                "start_time": {
+                    "description": "StartTime and EndTime only keep what a report found within that range.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
+                    "type": "string"
+                },
+                "types": {
+                    "description": "Types only keeps the packages of these purl types, such as \"docker\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "description": "Version only keeps the rows where that version is in use or available. Every\nversion of a kept row is still returned.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchInventorySCMPackagesResponse": {
+            "type": "object",
+            "properties": {
+                "scm_packages": {
+                    "description": "SCMPackages lists the rows of the requested page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventorySCMPackage"
+                    }
+                },
+                "total_count": {
+                    "description": "TotalCount counts the rows matching the request, across every page.",
+                    "type": "integer"
+                }
+            }
+        },
+        "server.SearchInventoryUsagesRequest": {
+            "type": "object",
+            "required": [
+                "purl"
+            ],
+            "properties": {
+                "end_time": {
+                    "type": "string"
+                },
+                "limit": {
+                    "description": "Limit is the maximum number of results to return, unset returns them all.",
+                    "type": "integer"
+                },
+                "page": {
+                    "description": "Page is the page number for pagination, starting at 1.",
+                    "type": "integer"
+                },
+                "pipeline_id": {
+                    "description": "PipelineID only keeps the usages of that pipeline.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the package to look for, such as \"pkg:docker/library/nginx\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and\nscmids, such as \"https://github.com/updatecli/udash.git\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role": {
+                    "description": "Role only keeps the \"available\" or the \"in_use\" usages.",
+                    "type": "string"
+                },
+                "scmid": {
+                    "description": "ScmID only keeps the usages of that scm.",
+                    "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: the usages of any of them are kept. \"none\" adds\nthe usages of pipelines running without scm.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "start_time": {
+                    "description": "StartTime and EndTime only keep what a report found within that range.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
+                    "type": "string"
+                },
+                "version": {
+                    "description": "Version only keeps that version. A leading \"v\" in front of a digit is ignored.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchInventoryUsagesResponse": {
+            "type": "object",
+            "properties": {
+                "total_count": {
+                    "description": "TotalCount counts the usages matching the request, across every page.",
+                    "type": "integer"
+                },
+                "usages": {
+                    "description": "Usages lists the usages of the requested page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.InventoryUsage"
+                    }
                 }
             }
         },
@@ -2423,6 +4274,17 @@
                     "description": "OpenAction filters reports by whether they carry an action left open, such as a\npull request still waiting to be merged. This is optional: unset does not filter\nanything out, true only counts the reports with an open action and false only the\nones without.\n\nThe same breakdown is reported without filtering anything out under the open_actions\nkey of every bucket.",
                     "type": "boolean"
                 },
+                "purl": {
+                    "description": "Purl counts only the reports which held a source following that package, such as\n\"pkg:docker/library/nginx\", according to each report. It counts every run, so it\ntakes no version.",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories counts the reports targeting any branch of these repository urls,\nalongside scmid and scmids.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "results": {
                     "description": "Results is a list of pipeline results to filter reports by, such as\n\"✔\", \"✗\", \"⚠\" or \"-\". A report is counted when its result is any of them.\nAn empty list does not filter anything out.",
                     "type": "array",
@@ -2433,6 +4295,13 @@
                 "scmid": {
                     "description": "ScmID is the ID of the SCM to filter reports by.\nUse \"none\" to only count the reports which are not attached to any SCM.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: the reports targeting any of them are counted.\n\"none\" adds the reports which are not attached to any SCM.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "start_time": {
                     "description": "StartTime is the start time for the time range filter.\nTime format is: 2006-01-02 15:04:05Z07:00",
@@ -2494,6 +4363,17 @@
                     "description": "Page is the page number for pagination.",
                     "type": "integer"
                 },
+                "purl": {
+                    "description": "Purl summarizes only the pipelines handling that package now, according to the\npackage inventory, such as \"pkg:docker/library/nginx\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories returns the scms of any of these repository urls, alongside url.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "results": {
                     "description": "Results filters SCM summaries by pipeline result, such as \"✔\", \"✗\", \"⚠\" or\n\"-\". An empty list does not filter anything out.",
                     "type": "array",
@@ -2504,6 +4384,13 @@
                 "scmid": {
                     "description": "ScmID is the ID of the SCM to filter by.",
                     "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid: any of them is returned.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "start_time": {
                     "description": "StartTime is the start time for the time range filter.\nTime format is RFC3339: 2006-01-02T15:04:05Z07:00",
@@ -2516,6 +4403,103 @@
                 "url": {
                     "description": "URL is the SCM URL to filter by.",
                     "type": "string"
+                },
+                "version": {
+                    "description": "Version narrows purl down to the pipelines using that version of the package.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchVulnerabilitiesRequest": {
+            "type": "object",
+            "properties": {
+                "detected_after": {
+                    "description": "DetectedAfter only keeps the advisories first reported against a package version at\nor after that time, such as \"2026-12-26 09:00:00+01:00\".",
+                    "type": "string"
+                },
+                "detected_before": {
+                    "description": "DetectedBefore only keeps the advisories first reported against a package version\nbefore that time.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID only keeps the advisories with that id or alias, such as \"CVE-2024-45338\".",
+                    "type": "string"
+                },
+                "limit": {
+                    "description": "Limit is the maximum number of results to return, unset returns them all.",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name only keeps the advisories affecting a package whose name contains it, case\nignored, such as \"nginx\" for pkg:docker/library/nginx. The purl type and qualifiers\nare not part of the name.",
+                    "type": "string"
+                },
+                "page": {
+                    "description": "Page is the page number for pagination, starting at 1.",
+                    "type": "integer"
+                },
+                "purl": {
+                    "description": "Purl only keeps the advisories affecting a version of that package, such as\n\"pkg:golang/golang.org/x/net\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and scmids.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role": {
+                    "description": "Role only keeps the advisories affecting a package version some pipeline handles in\nthat role: in_use, a version a repository runs, or available, a version a source\nfound, such as the latest release. Unset keeps both.",
+                    "type": "string"
+                },
+                "scmid": {
+                    "description": "ScmID only keeps the advisories affecting a package version used by that scm.",
+                    "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid. \"none\" adds the pipelines running without scm.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "severities": {
+                    "description": "Severities only keeps these severities: critical, high, medium, low or unknown.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "description": "Source only keeps what that vulnerability database reports, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "types": {
+                    "description": "Types only keeps the advisories affecting a package of these purl types, such as \"npm\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "description": "Version only keeps the advisories affecting that version. A leading \"v\" in front of\na digit is ignored.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchVulnerabilitiesResponse": {
+            "type": "object",
+            "properties": {
+                "total_count": {
+                    "description": "TotalCount counts the advisories matching the request, across every page.",
+                    "type": "integer"
+                },
+                "vulnerabilities": {
+                    "description": "Vulnerabilities lists the advisories of the requested page, the most severe first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Vulnerability"
+                    }
                 }
             }
         },
@@ -2548,6 +4532,22 @@
                 "total_count": {
                     "description": "TotalCount is the total number of targets for pagination.",
                     "type": "integer"
+                }
+            }
+        },
+        "server.UpdateInventoryPackageRequest": {
+            "type": "object",
+            "required": [
+                "skipped"
+            ],
+            "properties": {
+                "reason": {
+                    "description": "Reason explains why the package version is skipped. It is ignored when clearing\nthe mark.",
+                    "type": "string"
+                },
+                "skipped": {
+                    "description": "Skipped marks the package version as not to be used, or clears the mark.",
+                    "type": "boolean"
                 }
             }
         },
@@ -2601,6 +4601,10 @@
                 },
                 "name": {
                     "description": "name specifies the resource name",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "purl defines the package URL identifying the package this source follows,\nwithout version, such as \"pkg:golang/stdlib\" or \"pkg:docker/library/nginx\".\n\ndefault:\n  The plugin infers it when it knows the queried package, such as with the\n  dockerimage, npm or githubrelease kinds. It is empty otherwise.\n\nremarks:\n  * Reports carry it, so tools such as Udash can group the sources following the\n    same dependency, whatever their kind or parameters.\n  * Set it on kinds reading a value from a file, such as yaml or json, or to give\n    sources of different kinds the same identity.\n  * Credentials and query parameters are removed from the registry url of an\n    inferred purl, but a token carried in the url path, as with Cloudsmith or\n    Gemfury registries, cannot be told from the rest of the path and is kept.\n    Setting \"purl\" keeps the token out of the purl only: the source configuration,\n    also carried by reports, still holds the registry url, so such a report is\n    not safe to share unless its configuration leaves that url out too.\n  * A purl that may carry a secret or a local path is refused. Its qualifiers\n    must be ones of the purl specification, its url qualifiers remote http(s),\n    ssh, git or oci urls without query or fragment, and its other qualifiers\n    and subpath plain values. Credentials in a url are removed.",
                     "type": "string"
                 },
                 "scmid": {

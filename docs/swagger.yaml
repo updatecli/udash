@@ -287,6 +287,264 @@ definitions:
         description: Updated_at represent the last update date of the record.
         type: string
     type: object
+  model.InventoryPackage:
+    properties:
+      created_at:
+        description: CreatedAt is when a report found the package version for the
+          first time.
+        type: string
+      id:
+        description: ID is the unique identifier of the package version.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      purl:
+        description: Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.
+        type: string
+      scm_count:
+        description: SCMCount counts the distinct scms using the package version,
+          it is only set by searches.
+        type: integer
+      skipped:
+        description: Skipped tells whether the package version is marked as not to
+          be used.
+        type: boolean
+      skipped_at:
+        description: SkippedAt is when the package version was marked as skipped.
+        type: string
+      skipped_by:
+        description: SkippedBy is who marked the package version as skipped.
+        type: string
+      skipped_reason:
+        description: SkippedReason explains why the package version is skipped.
+        type: string
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      usage_count:
+        description: UsageCount counts the usages of the package version, it is only
+          set by searches.
+        type: integer
+      version:
+        description: 'Version is the normalised version: a leading "v" in front of
+          a digit is dropped.'
+        type: string
+      vulnerability:
+        allOf:
+        - $ref: '#/definitions/model.InventoryVulnerabilityStatus'
+        description: |-
+          Vulnerability is the status of the package version against the enabled vulnerability
+          databases. It is only set by searches, and only when one is enabled.
+    type: object
+  model.InventoryPurl:
+    properties:
+      available:
+        description: Available lists the versions found available, the most found
+          first.
+        items:
+          $ref: '#/definitions/model.InventoryVersionSummary'
+        type: array
+      in_use:
+        description: InUse lists the versions found in use, the most used first.
+        items:
+          $ref: '#/definitions/model.InventoryVersionSummary'
+        type: array
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      outdated_count:
+        description: OutdatedCount counts those of these scms where a pipeline is
+          behind.
+        type: integer
+      purl:
+        description: Purl is the canonical, versionless package URL.
+        type: string
+      scm_count:
+        description: SCMCount counts the scms handling the package, among those matching
+          the search.
+        type: integer
+      scm_packages:
+        description: SCMPackages lists the first scms handling the package, ordered
+          by repository.
+        items:
+          $ref: '#/definitions/model.InventorySCMPackage'
+        type: array
+    type: object
+  model.InventorySCMPackage:
+    properties:
+      available:
+        description: Available lists the versions the sources of these pipelines found.
+        items:
+          $ref: '#/definitions/model.InventoryPackage'
+        type: array
+      in_use:
+        description: InUse lists the versions the pipelines found in use in the scm.
+        items:
+          $ref: '#/definitions/model.InventoryPackage'
+        type: array
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it there.
+        type: string
+      outdated:
+        description: |-
+          Outdated tells whether a pipeline found a version in use other than the one its
+          source found available.
+        type: boolean
+      pipeline_count:
+        description: PipelineCount counts the pipelines handling the package in the
+          scm.
+        type: integer
+      purl:
+        description: Purl is the canonical, versionless package URL.
+        type: string
+      scm:
+        allOf:
+        - $ref: '#/definitions/model.SCM'
+        description: SCM is the scm, unset for the pipelines running without scm.
+    type: object
+  model.InventorySCMUsage:
+    properties:
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the latest LastPipelineReportAt of its
+          usages.
+        type: string
+      scm:
+        allOf:
+        - $ref: '#/definitions/model.SCM'
+        description: SCM is the scm, unset for the pipelines running without scm.
+      usages:
+        description: Usages lists the pipelines of the scm handling the package version.
+        items:
+          $ref: '#/definitions/model.InventoryUsage'
+        type: array
+    type: object
+  model.InventoryType:
+    properties:
+      package_count:
+        description: PackageCount counts the packages of that type, each version of
+          a package once.
+        type: integer
+      type:
+        description: Type is the purl type, in lower case.
+        type: string
+    type: object
+  model.InventoryUsage:
+    properties:
+      created_at:
+        description: CreatedAt is when the pipeline handled the package version for
+          the first time.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      last_report_id:
+        description: LastReportID is the last report which found the package version.
+        type: string
+      package_id:
+        description: PackageID is the identifier of the package version.
+        type: string
+      pipeline_id:
+        description: PipelineID identifies the pipeline.
+        type: string
+      pipeline_name:
+        description: PipelineName is the name of the pipeline in its last report.
+        type: string
+      purl:
+        description: Purl is the package URL of the package version.
+        type: string
+      role:
+        description: |-
+          Role is how the pipeline handles the package version: "available" for the version
+          a source found, "in_use" for the version a target found in the scm.
+        type: string
+      scm:
+        allOf:
+        - $ref: '#/definitions/model.SCM'
+        description: SCM is the scm of the pipeline, unset when the pipeline runs
+          without scm.
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      version:
+        description: Version is the version of the package version.
+        type: string
+    type: object
+  model.InventoryVersionSummary:
+    properties:
+      created_at:
+        description: CreatedAt is when a report found the package version for the
+          first time.
+        type: string
+      id:
+        description: ID is the unique identifier of the package version.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      purl:
+        description: Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.
+        type: string
+      repository_count:
+        description: |-
+          RepositoryCount counts the scms of the package, among those matching the search,
+          where a pipeline found the version in this role.
+        type: integer
+      scm_count:
+        description: SCMCount counts the distinct scms using the package version,
+          it is only set by searches.
+        type: integer
+      skipped:
+        description: Skipped tells whether the package version is marked as not to
+          be used.
+        type: boolean
+      skipped_at:
+        description: SkippedAt is when the package version was marked as skipped.
+        type: string
+      skipped_by:
+        description: SkippedBy is who marked the package version as skipped.
+        type: string
+      skipped_reason:
+        description: SkippedReason explains why the package version is skipped.
+        type: string
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      usage_count:
+        description: UsageCount counts the usages of the package version, it is only
+          set by searches.
+        type: integer
+      version:
+        description: 'Version is the normalised version: a leading "v" in front of
+          a digit is dropped.'
+        type: string
+      vulnerability:
+        allOf:
+        - $ref: '#/definitions/model.InventoryVulnerabilityStatus'
+        description: |-
+          Vulnerability is the status of the package version against the enabled vulnerability
+          databases. It is only set by searches, and only when one is enabled.
+    type: object
+  model.InventoryVulnerabilityStatus:
+    properties:
+      count:
+        description: Count counts the advisories affecting the version.
+        type: integer
+      severity:
+        description: Severity is the severity of the most severe of them.
+        type: string
+      state:
+        description: |-
+          State is "affected", "clear" when a database knows no advisory, "pending" when none
+          was asked yet, "failed" when the ones asked could not tell, or "unsupported" when
+          none is asked about the version.
+        type: string
+    type: object
   model.Label:
     properties:
       created_at:
@@ -308,6 +566,104 @@ definitions:
       value:
         description: Value is the value associated with the label
         type: string
+    type: object
+  model.PackageVulnerability:
+    properties:
+      affected:
+        description: Affected lists the packages the advisory covers, as the source
+          reports them.
+        items:
+          $ref: '#/definitions/model.VulnerabilityAffected'
+        type: array
+      aliases:
+        description: Aliases lists the identifiers of the same advisory elsewhere,
+          such as its CVE.
+        items:
+          type: string
+        type: array
+      created_at:
+        description: CreatedAt is when udash recorded the advisory first.
+        type: string
+      cvss_score:
+        description: CVSSScore is the CVSS base score, unset when the source gives
+          no CVSS vector.
+        type: number
+      cvss_vector:
+        description: CVSSVector is the CVSS vector the score is computed from.
+        type: string
+      details:
+        description: Details describes the advisory, in markdown.
+        type: string
+      detected_at:
+        description: DetectedAt is when the source reported the advisory against the
+          version first.
+        type: string
+      first_detected_at:
+        description: |-
+          FirstDetectedAt is when udash first linked the advisory to one of the package
+          versions counted by PackageCount. It is only set by searches.
+        type: string
+      fixed_versions:
+        description: FixedVersions lists the versions of the package fixing the advisory.
+        items:
+          type: string
+        type: array
+      id:
+        description: ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.
+        type: string
+      modified_at:
+        description: ModifiedAt is when the source last changed the advisory.
+        type: string
+      package_count:
+        description: |-
+          PackageCount counts the package versions of the inventory the advisory affects,
+          it is only set by searches.
+        type: integer
+      published_at:
+        description: PublishedAt is when the source published the advisory.
+        type: string
+      purl_count:
+        type: integer
+      purls:
+        description: |-
+          Purls names, in order, the first versionless purls of the package versions counted
+          by PackageCount, and PurlCount counts them all. They are only set by searches.
+        items:
+          type: string
+        type: array
+      references:
+        description: References lists links about the advisory.
+        items:
+          $ref: '#/definitions/model.VulnerabilityReference'
+        type: array
+      scm_count:
+        description: |-
+          SCMCount counts the scms using the package versions counted by PackageCount, and
+          WithoutSCM tells whether some pipeline uses them without any scm. Only the usages
+          matching the search count. They are only set by searches.
+        type: integer
+      severity:
+        description: Severity is one of critical, high, medium, low or unknown.
+        type: string
+      source:
+        description: Source names the vulnerability database the advisory comes from,
+          such as "osv.dev".
+        type: string
+      source_url:
+        description: SourceURL is the page of the advisory at its source.
+        type: string
+      summary:
+        description: Summary is a one line description of the advisory.
+        type: string
+      updated_at:
+        description: UpdatedAt is when udash last updated the advisory.
+        type: string
+      withdrawn_at:
+        description: WithdrawnAt is when the source withdrew the advisory, unset when
+          it stands.
+        type: string
+      without_scm:
+        type: boolean
     type: object
   model.PipelineReport:
     properties:
@@ -383,6 +739,293 @@ definitions:
       url:
         description: URL is the Git repository URL
         type: string
+    type: object
+  model.Vulnerability:
+    properties:
+      affected:
+        description: Affected lists the packages the advisory covers, as the source
+          reports them.
+        items:
+          $ref: '#/definitions/model.VulnerabilityAffected'
+        type: array
+      aliases:
+        description: Aliases lists the identifiers of the same advisory elsewhere,
+          such as its CVE.
+        items:
+          type: string
+        type: array
+      created_at:
+        description: CreatedAt is when udash recorded the advisory first.
+        type: string
+      cvss_score:
+        description: CVSSScore is the CVSS base score, unset when the source gives
+          no CVSS vector.
+        type: number
+      cvss_vector:
+        description: CVSSVector is the CVSS vector the score is computed from.
+        type: string
+      details:
+        description: Details describes the advisory, in markdown.
+        type: string
+      first_detected_at:
+        description: |-
+          FirstDetectedAt is when udash first linked the advisory to one of the package
+          versions counted by PackageCount. It is only set by searches.
+        type: string
+      id:
+        description: ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.
+        type: string
+      modified_at:
+        description: ModifiedAt is when the source last changed the advisory.
+        type: string
+      package_count:
+        description: |-
+          PackageCount counts the package versions of the inventory the advisory affects,
+          it is only set by searches.
+        type: integer
+      published_at:
+        description: PublishedAt is when the source published the advisory.
+        type: string
+      purl_count:
+        type: integer
+      purls:
+        description: |-
+          Purls names, in order, the first versionless purls of the package versions counted
+          by PackageCount, and PurlCount counts them all. They are only set by searches.
+        items:
+          type: string
+        type: array
+      references:
+        description: References lists links about the advisory.
+        items:
+          $ref: '#/definitions/model.VulnerabilityReference'
+        type: array
+      scm_count:
+        description: |-
+          SCMCount counts the scms using the package versions counted by PackageCount, and
+          WithoutSCM tells whether some pipeline uses them without any scm. Only the usages
+          matching the search count. They are only set by searches.
+        type: integer
+      severity:
+        description: Severity is one of critical, high, medium, low or unknown.
+        type: string
+      source:
+        description: Source names the vulnerability database the advisory comes from,
+          such as "osv.dev".
+        type: string
+      source_url:
+        description: SourceURL is the page of the advisory at its source.
+        type: string
+      summary:
+        description: Summary is a one line description of the advisory.
+        type: string
+      updated_at:
+        description: UpdatedAt is when udash last updated the advisory.
+        type: string
+      withdrawn_at:
+        description: WithdrawnAt is when the source withdrew the advisory, unset when
+          it stands.
+        type: string
+      without_scm:
+        type: boolean
+    type: object
+  model.VulnerabilityAffected:
+    properties:
+      ecosystem:
+        description: Ecosystem and Name identify the package in the source.
+        type: string
+      fixed:
+        description: Fixed lists the versions fixing the advisory.
+        items:
+          type: string
+        type: array
+      last_affected:
+        description: LastAffected lists the last versions affected, for the ranges
+          with no fix.
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      purl:
+        description: Purl is the versionless package URL of the package, when the
+          source gives one.
+        type: string
+    type: object
+  model.VulnerabilityDetail:
+    properties:
+      affected:
+        description: Affected lists the packages the advisory covers, as the source
+          reports them.
+        items:
+          $ref: '#/definitions/model.VulnerabilityAffected'
+        type: array
+      aliases:
+        description: Aliases lists the identifiers of the same advisory elsewhere,
+          such as its CVE.
+        items:
+          type: string
+        type: array
+      created_at:
+        description: CreatedAt is when udash recorded the advisory first.
+        type: string
+      cvss_score:
+        description: CVSSScore is the CVSS base score, unset when the source gives
+          no CVSS vector.
+        type: number
+      cvss_vector:
+        description: CVSSVector is the CVSS vector the score is computed from.
+        type: string
+      details:
+        description: Details describes the advisory, in markdown.
+        type: string
+      first_detected_at:
+        description: |-
+          FirstDetectedAt is when udash first linked the advisory to one of the package
+          versions counted by PackageCount. It is only set by searches.
+        type: string
+      id:
+        description: ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.
+        type: string
+      modified_at:
+        description: ModifiedAt is when the source last changed the advisory.
+        type: string
+      package_count:
+        description: |-
+          PackageCount counts the package versions of the inventory the advisory affects,
+          it is only set by searches.
+        type: integer
+      packages:
+        description: Packages lists the affected package versions.
+        items:
+          $ref: '#/definitions/model.VulnerablePackage'
+        type: array
+      published_at:
+        description: PublishedAt is when the source published the advisory.
+        type: string
+      purl_count:
+        type: integer
+      purls:
+        description: |-
+          Purls names, in order, the first versionless purls of the package versions counted
+          by PackageCount, and PurlCount counts them all. They are only set by searches.
+        items:
+          type: string
+        type: array
+      references:
+        description: References lists links about the advisory.
+        items:
+          $ref: '#/definitions/model.VulnerabilityReference'
+        type: array
+      scm_count:
+        description: |-
+          SCMCount counts the scms using the package versions counted by PackageCount, and
+          WithoutSCM tells whether some pipeline uses them without any scm. Only the usages
+          matching the search count. They are only set by searches.
+        type: integer
+      severity:
+        description: Severity is one of critical, high, medium, low or unknown.
+        type: string
+      source:
+        description: Source names the vulnerability database the advisory comes from,
+          such as "osv.dev".
+        type: string
+      source_url:
+        description: SourceURL is the page of the advisory at its source.
+        type: string
+      summary:
+        description: Summary is a one line description of the advisory.
+        type: string
+      updated_at:
+        description: UpdatedAt is when udash last updated the advisory.
+        type: string
+      withdrawn_at:
+        description: WithdrawnAt is when the source withdrew the advisory, unset when
+          it stands.
+        type: string
+      without_scm:
+        type: boolean
+    type: object
+  model.VulnerabilityReference:
+    properties:
+      type:
+        description: Type tells what the link is, such as ADVISORY, FIX or REPORT.
+        type: string
+      url:
+        type: string
+    type: object
+  model.VulnerabilityScan:
+    properties:
+      error:
+        description: Error is why the source could not tell about the package version,
+          empty on success.
+        type: string
+      source:
+        description: Source names the vulnerability database.
+        type: string
+      updated_at:
+        description: UpdatedAt is when the source was last asked.
+        type: string
+    type: object
+  model.VulnerablePackage:
+    properties:
+      created_at:
+        description: CreatedAt is when a report found the package version for the
+          first time.
+        type: string
+      detected_at:
+        description: DetectedAt is when the source reported the advisory against the
+          version first.
+        type: string
+      fixed_versions:
+        description: FixedVersions lists the versions of the package fixing the advisory.
+        items:
+          type: string
+        type: array
+      id:
+        description: ID is the unique identifier of the package version.
+        type: string
+      last_pipeline_report_at:
+        description: LastPipelineReportAt is the creation date of the last report
+          which found it.
+        type: string
+      purl:
+        description: Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.
+        type: string
+      scm_count:
+        description: SCMCount counts the distinct scms using the package version,
+          it is only set by searches.
+        type: integer
+      skipped:
+        description: Skipped tells whether the package version is marked as not to
+          be used.
+        type: boolean
+      skipped_at:
+        description: SkippedAt is when the package version was marked as skipped.
+        type: string
+      skipped_by:
+        description: SkippedBy is who marked the package version as skipped.
+        type: string
+      skipped_reason:
+        description: SkippedReason explains why the package version is skipped.
+        type: string
+      updated_at:
+        description: UpdatedAt is when the row last changed.
+        type: string
+      usage_count:
+        description: UsageCount counts the usages of the package version, it is only
+          set by searches.
+        type: integer
+      version:
+        description: 'Version is the normalised version: a leading "v" in front of
+          a digit is dropped.'
+        type: string
+      vulnerability:
+        allOf:
+        - $ref: '#/definitions/model.InventoryVulnerabilityStatus'
+        description: |-
+          Vulnerability is the status of the package version against the enabled vulnerability
+          databases. It is only set by searches, and only when one is enabled.
     type: object
   pgtype.Hstore:
     additionalProperties:
@@ -598,11 +1241,19 @@ definitions:
         description: ID contains a uniq identifier for the source
         type: string
       information:
-        description: Information stores the information detected by the source execution
-          such as a version
+        description: |-
+          Information stores the information detected by the source execution such as a version,
+          as the plugin returned it, before transformers.
         type: string
       name:
         description: Name holds the source name
+        type: string
+      purl:
+        description: |-
+          Purl stores the package URL identifying the package the source queries, without
+          version: the version is Information. It is set by the manifest "purl" setting, or
+          else by the plugin when it knows the package, and is empty otherwise.
+          Sources of different kinds or parameters following the same dependency share it.
         type: string
       result:
         description: "Result holds the source result, accepted values must be one:\n\t\t\t*
@@ -612,6 +1263,12 @@ definitions:
         allOf:
         - $ref: '#/definitions/result.SCM'
         description: Scm stores scm information
+      transformedInformation:
+        description: |-
+          TransformedInformation stores the value the source hands to conditions and targets:
+          Information after the source transformers, or Information itself without any.
+          It is empty when the source or its transformers failed.
+        type: string
     type: object
   result.Target:
     properties:
@@ -769,6 +1426,20 @@ definitions:
       message:
         type: string
     type: object
+  server.GetInventoryPackageResponse:
+    properties:
+      package:
+        allOf:
+        - $ref: '#/definitions/model.InventoryPackage'
+        description: Package is the package version.
+      scms:
+        description: |-
+          SCMs lists the scms handling the package version, the most recently found first,
+          each with the pipelines handling it.
+        items:
+          $ref: '#/definitions/model.InventorySCMUsage'
+        type: array
+    type: object
   server.GetPipelineReportByIDResponse:
     properties:
       data:
@@ -789,6 +1460,35 @@ definitions:
       total_count:
         type: integer
     type: object
+  server.GetVulnerabilityResponse:
+    properties:
+      vulnerabilities:
+        description: Vulnerabilities lists the advisory as each vulnerability database
+          reports it.
+        items:
+          $ref: '#/definitions/model.VulnerabilityDetail'
+        type: array
+    type: object
+  server.ListInventoryPackagesResponse:
+    properties:
+      packages:
+        description: Packages lists the package versions of the requested page.
+        items:
+          $ref: '#/definitions/model.InventoryPackage'
+        type: array
+      total_count:
+        description: TotalCount counts the package versions matching the request,
+          across every page.
+        type: integer
+    type: object
+  server.ListInventoryTypesResponse:
+    properties:
+      types:
+        description: Types lists the purl types, in alphabetical order.
+        items:
+          $ref: '#/definitions/model.InventoryType'
+        type: array
+    type: object
   server.ListLabelsResponse:
     properties:
       labels:
@@ -800,6 +1500,20 @@ definitions:
         description: TotalCount is the total number of labels matching the query.
         type: integer
     type: object
+  server.ListPackageVulnerabilitiesResponse:
+    properties:
+      scans:
+        description: Scans tells when each vulnerability database was last asked about
+          the package version.
+        items:
+          $ref: '#/definitions/model.VulnerabilityScan'
+        type: array
+      vulnerabilities:
+        description: Vulnerabilities lists the advisories, the most severe first.
+        items:
+          $ref: '#/definitions/model.PackageVulnerability'
+        type: array
+    type: object
   server.ListSCMsResponse:
     properties:
       scms:
@@ -810,6 +1524,298 @@ definitions:
       total_count:
         description: TotalCount is the total number of SCMs matching the query.
         type: integer
+    type: object
+  server.SearchInventoryPackagesRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the packages whose name contains it, case ignored, such as "nginx"
+          for pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.
+        type: string
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only keeps the package versions handled by that pipeline.
+        type: string
+      purl:
+        description: Purl only keeps the versions of that package, such as "pkg:docker/library/nginx".
+        type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
+      role:
+        description: Role only keeps the package versions with an "available" or an
+          "in_use" usage.
+        type: string
+      scmid:
+        description: ScmID only keeps the package versions used by that scm.
+        type: string
+      scmids:
+        description: |-
+          ScmIDs adds more scms to scmid: the package versions used by any of them are kept.
+          "none" adds the package versions used by pipelines running without scm.
+        items:
+          type: string
+        type: array
+      skipped:
+        description: |-
+          Skipped only keeps the skipped package versions when true, the others when false.
+          Unset does not filter anything out.
+        type: boolean
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      types:
+        description: Types only keeps the packages of these purl types, such as "docker".
+        items:
+          type: string
+        type: array
+      version:
+        description: Version only keeps that version. A leading "v" in front of a
+          digit is ignored.
+        type: string
+    type: object
+  server.SearchInventoryPurlsRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the packages whose name contains it, case ignored, such as "nginx"
+          for pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.
+        type: string
+      outdated:
+        description: |-
+          Outdated only keeps the rows where a pipeline uses another version than the one its
+          source found when true, the rows where none does when false.
+        type: boolean
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only reads what that pipeline found.
+        type: string
+      purl:
+        description: Purl only keeps that package, such as "pkg:docker/library/nginx".
+        type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
+      role:
+        description: |-
+          Role only keeps the rows with an "available" or an "in_use" version matching the
+          other filters.
+        type: string
+      scm_limit:
+        description: SCMLimit is the maximum number of scms returned per package,
+          5 when unset.
+        type: integer
+      scmid:
+        description: ScmID only keeps that scm.
+        type: string
+      scmids:
+        description: |-
+          ScmIDs adds more scms to scmid: any of them is kept. "none" adds the rows of
+          pipelines running without scm.
+        items:
+          type: string
+        type: array
+      skipped:
+        description: |-
+          Skipped only keeps the rows where a matching version is skipped when true, the
+          rows where none is when false.
+        type: boolean
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      types:
+        description: Types only keeps the packages of these purl types, such as "docker".
+        items:
+          type: string
+        type: array
+      version:
+        description: |-
+          Version only keeps the rows where that version is in use or available. Every
+          version of a kept row is still returned.
+        type: string
+    type: object
+  server.SearchInventoryPurlsResponse:
+    properties:
+      purls:
+        description: Purls lists the packages of the requested page.
+        items:
+          $ref: '#/definitions/model.InventoryPurl'
+        type: array
+      total_count:
+        description: TotalCount counts the packages matching the request, across every
+          page.
+        type: integer
+    type: object
+  server.SearchInventorySCMPackagesRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the packages whose name contains it, case ignored, such as "nginx"
+          for pkg:docker/library/nginx. The purl type and qualifiers are not part of the name.
+        type: string
+      outdated:
+        description: |-
+          Outdated only keeps the rows where a pipeline uses another version than the one its
+          source found when true, the rows where none does when false.
+        type: boolean
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only reads what that pipeline found.
+        type: string
+      purl:
+        description: Purl only keeps that package, such as "pkg:docker/library/nginx".
+        type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
+      role:
+        description: |-
+          Role only keeps the rows with an "available" or an "in_use" version matching the
+          other filters.
+        type: string
+      scmid:
+        description: ScmID only keeps that scm.
+        type: string
+      scmids:
+        description: |-
+          ScmIDs adds more scms to scmid: any of them is kept. "none" adds the rows of
+          pipelines running without scm.
+        items:
+          type: string
+        type: array
+      skipped:
+        description: |-
+          Skipped only keeps the rows where a matching version is skipped when true, the
+          rows where none is when false.
+        type: boolean
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      types:
+        description: Types only keeps the packages of these purl types, such as "docker".
+        items:
+          type: string
+        type: array
+      version:
+        description: |-
+          Version only keeps the rows where that version is in use or available. Every
+          version of a kept row is still returned.
+        type: string
+    type: object
+  server.SearchInventorySCMPackagesResponse:
+    properties:
+      scm_packages:
+        description: SCMPackages lists the rows of the requested page.
+        items:
+          $ref: '#/definitions/model.InventorySCMPackage'
+        type: array
+      total_count:
+        description: TotalCount counts the rows matching the request, across every
+          page.
+        type: integer
+    type: object
+  server.SearchInventoryUsagesRequest:
+    properties:
+      end_time:
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      pipeline_id:
+        description: PipelineID only keeps the usages of that pipeline.
+        type: string
+      purl:
+        description: Purl is the package to look for, such as "pkg:docker/library/nginx".
+        type: string
+      repositories:
+        description: |-
+          Repositories keeps every branch of these repository urls, alongside scmid and
+          scmids, such as "https://github.com/updatecli/udash.git".
+        items:
+          type: string
+        type: array
+      role:
+        description: Role only keeps the "available" or the "in_use" usages.
+        type: string
+      scmid:
+        description: ScmID only keeps the usages of that scm.
+        type: string
+      scmids:
+        description: |-
+          ScmIDs adds more scms to scmid: the usages of any of them are kept. "none" adds
+          the usages of pipelines running without scm.
+        items:
+          type: string
+        type: array
+      start_time:
+        description: |-
+          StartTime and EndTime only keep what a report found within that range.
+          Time format is RFC3339: 2006-01-02T15:04:05Z07:00
+        type: string
+      version:
+        description: Version only keeps that version. A leading "v" in front of a
+          digit is ignored.
+        type: string
+    required:
+    - purl
+    type: object
+  server.SearchInventoryUsagesResponse:
+    properties:
+      total_count:
+        description: TotalCount counts the usages matching the request, across every
+          page.
+        type: integer
+      usages:
+        description: Usages lists the usages of the requested page.
+        items:
+          $ref: '#/definitions/model.InventoryUsage'
+        type: array
     type: object
   server.SearchLabelsRequest:
     properties:
@@ -906,6 +1912,19 @@ definitions:
           The same breakdown is reported without filtering anything out under the open_actions
           key of every bucket.
         type: boolean
+      purl:
+        description: |-
+          Purl counts only the reports which held a source following that package, such as
+          "pkg:docker/library/nginx", according to each report. It counts every run, so it
+          takes no version.
+        type: string
+      repositories:
+        description: |-
+          Repositories counts the reports targeting any branch of these repository urls,
+          alongside scmid and scmids.
+        items:
+          type: string
+        type: array
       results:
         description: |-
           Results is a list of pipeline results to filter reports by, such as
@@ -919,6 +1938,13 @@ definitions:
           ScmID is the ID of the SCM to filter reports by.
           Use "none" to only count the reports which are not attached to any SCM.
         type: string
+      scmids:
+        description: |-
+          ScmIDs adds more scms to scmid: the reports targeting any of them are counted.
+          "none" adds the reports which are not attached to any SCM.
+        items:
+          type: string
+        type: array
       start_time:
         description: |-
           StartTime is the start time for the time range filter.
@@ -971,6 +1997,17 @@ definitions:
       page:
         description: Page is the page number for pagination.
         type: integer
+      purl:
+        description: |-
+          Purl summarizes only the pipelines handling that package now, according to the
+          package inventory, such as "pkg:docker/library/nginx".
+        type: string
+      repositories:
+        description: Repositories returns the scms of any of these repository urls,
+          alongside url.
+        items:
+          type: string
+        type: array
       results:
         description: |-
           Results filters SCM summaries by pipeline result, such as "✔", "✗", "⚠" or
@@ -981,6 +2018,11 @@ definitions:
       scmid:
         description: ScmID is the ID of the SCM to filter by.
         type: string
+      scmids:
+        description: 'ScmIDs adds more scms to scmid: any of them is returned.'
+        items:
+          type: string
+        type: array
       start_time:
         description: |-
           StartTime is the start time for the time range filter.
@@ -993,6 +2035,100 @@ definitions:
       url:
         description: URL is the SCM URL to filter by.
         type: string
+      version:
+        description: Version narrows purl down to the pipelines using that version
+          of the package.
+        type: string
+    type: object
+  server.SearchVulnerabilitiesRequest:
+    properties:
+      detected_after:
+        description: |-
+          DetectedAfter only keeps the advisories first reported against a package version at
+          or after that time, such as "2026-12-26 09:00:00+01:00".
+        type: string
+      detected_before:
+        description: |-
+          DetectedBefore only keeps the advisories first reported against a package version
+          before that time.
+        type: string
+      id:
+        description: ID only keeps the advisories with that id or alias, such as "CVE-2024-45338".
+        type: string
+      limit:
+        description: Limit is the maximum number of results to return, unset returns
+          them all.
+        type: integer
+      name:
+        description: |-
+          Name only keeps the advisories affecting a package whose name contains it, case
+          ignored, such as "nginx" for pkg:docker/library/nginx. The purl type and qualifiers
+          are not part of the name.
+        type: string
+      page:
+        description: Page is the page number for pagination, starting at 1.
+        type: integer
+      purl:
+        description: |-
+          Purl only keeps the advisories affecting a version of that package, such as
+          "pkg:golang/golang.org/x/net".
+        type: string
+      repositories:
+        description: Repositories keeps every branch of these repository urls, alongside
+          scmid and scmids.
+        items:
+          type: string
+        type: array
+      role:
+        description: |-
+          Role only keeps the advisories affecting a package version some pipeline handles in
+          that role: in_use, a version a repository runs, or available, a version a source
+          found, such as the latest release. Unset keeps both.
+        type: string
+      scmid:
+        description: ScmID only keeps the advisories affecting a package version used
+          by that scm.
+        type: string
+      scmids:
+        description: ScmIDs adds more scms to scmid. "none" adds the pipelines running
+          without scm.
+        items:
+          type: string
+        type: array
+      severities:
+        description: 'Severities only keeps these severities: critical, high, medium,
+          low or unknown.'
+        items:
+          type: string
+        type: array
+      source:
+        description: Source only keeps what that vulnerability database reports, such
+          as "osv.dev".
+        type: string
+      types:
+        description: Types only keeps the advisories affecting a package of these
+          purl types, such as "npm".
+        items:
+          type: string
+        type: array
+      version:
+        description: |-
+          Version only keeps the advisories affecting that version. A leading "v" in front of
+          a digit is ignored.
+        type: string
+    type: object
+  server.SearchVulnerabilitiesResponse:
+    properties:
+      total_count:
+        description: TotalCount counts the advisories matching the request, across
+          every page.
+        type: integer
+      vulnerabilities:
+        description: Vulnerabilities lists the advisories of the requested page, the
+          most severe first.
+        items:
+          $ref: '#/definitions/model.Vulnerability'
+        type: array
     type: object
   server.SourceConfigResponse:
     properties:
@@ -1015,6 +2151,20 @@ definitions:
       total_count:
         description: TotalCount is the total number of targets for pagination.
         type: integer
+    type: object
+  server.UpdateInventoryPackageRequest:
+    properties:
+      reason:
+        description: |-
+          Reason explains why the package version is skipped. It is ignored when clearing
+          the mark.
+        type: string
+      skipped:
+        description: Skipped marks the package version as not to be used, or clears
+          the mark.
+        type: boolean
+    required:
+    - skipped
     type: object
   server.WhoamiResponse:
     properties:
@@ -1074,6 +2224,31 @@ definitions:
         type: string
       name:
         description: name specifies the resource name
+        type: string
+      purl:
+        description: |-
+          purl defines the package URL identifying the package this source follows,
+          without version, such as "pkg:golang/stdlib" or "pkg:docker/library/nginx".
+
+          default:
+            The plugin infers it when it knows the queried package, such as with the
+            dockerimage, npm or githubrelease kinds. It is empty otherwise.
+
+          remarks:
+            * Reports carry it, so tools such as Udash can group the sources following the
+              same dependency, whatever their kind or parameters.
+            * Set it on kinds reading a value from a file, such as yaml or json, or to give
+              sources of different kinds the same identity.
+            * Credentials and query parameters are removed from the registry url of an
+              inferred purl, but a token carried in the url path, as with Cloudsmith or
+              Gemfury registries, cannot be told from the rest of the path and is kept.
+              Setting "purl" keeps the token out of the purl only: the source configuration,
+              also carried by reports, still holds the registry url, so such a report is
+              not safe to share unless its configuration leaves that url out too.
+            * A purl that may carry a secret or a local path is refused. Its qualifiers
+              must be ones of the purl specification, its url qualifiers remote http(s),
+              ssh, git or oci urls without query or fragment, and its other qualifiers
+              and subpath plain values. Credentials in a url are removed.
         type: string
       scmid:
         description: scmid specifies the scm configuration key associated to the current
@@ -1487,6 +2662,349 @@ paths:
       summary: Readiness of the API
       tags:
       - Ping
+  /api/v1beta1/inventory/packages:
+    get:
+      description: List the package versions handled by the pipelines, identified
+        by their versionless package URL (purl) and their version, the most recently
+        found first
+      parameters:
+      - description: Only keep the versions of that package, such as pkg:docker/library/nginx
+        in: query
+        name: purl
+        type: string
+      - description: Only keep the packages whose name contains it, case ignored,
+          such as nginx
+        in: query
+        name: name
+        type: string
+      - description: Only keep that version
+        in: query
+        name: version
+        type: string
+      - description: Only keep the skipped package versions, or the others
+        in: query
+        name: skipped
+        type: boolean
+      - description: Limit the number of package versions returned
+        in: query
+        name: limit
+        type: string
+      - description: Page number for pagination, default is 1
+        in: query
+        name: page
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListInventoryPackagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: List inventory packages
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/packages/{id}:
+    delete:
+      description: Delete a package version along with its usages. The next report
+        finding it adds it back.
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Delete an inventory package
+      tags:
+      - Inventory
+    get:
+      description: Get a package version, along with the scms using it and, for each
+        of them, the pipelines handling it
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.GetInventoryPackageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Get an inventory package
+      tags:
+      - Inventory
+    patch:
+      consumes:
+      - application/json
+      description: Mark a package version as not to be used, or clear the mark. Who
+        marked it is recorded.
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Package changes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.UpdateInventoryPackageRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/model.InventoryPackage'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Update an inventory package
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/packages/{id}/vulnerabilities:
+    get:
+      description: List the advisories the vulnerability databases report against
+        a package version, the most severe first, and when each database was last
+        asked about it
+      parameters:
+      - description: Package ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListPackageVulnerabilitiesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: List the vulnerabilities of an inventory package
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/packages/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the package versions handled by the pipelines, the most
+        recently found first
+      parameters:
+      - description: Package filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventoryPackagesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListInventoryPackagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory packages
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/purls/search:
+    post:
+      consumes:
+      - application/json
+      description: 'Search the packages, versions aside, ordered by purl. Each lists
+        its first scms with the versions found in use there next to the versions found
+        available, and a summary of every matching scm: how many there are, how many
+        are behind, and how many find each version.'
+      parameters:
+      - description: Filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventoryPurlsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchInventoryPurlsResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory packages with their scms
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/scms/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the packages each scm handles, one row per package and scm,
+        with the versions found in use there next to the versions found available,
+        ordered by package then repository
+      parameters:
+      - description: Filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventorySCMPackagesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchInventorySCMPackagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory packages by scm
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/types:
+    get:
+      description: List the purl types of the inventory, such as docker or golang,
+        each with how many packages it holds, versions aside
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.ListInventoryTypesResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: List inventory package types
+      tags:
+      - Inventory
+  /api/v1beta1/inventory/usages/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the scms and pipelines handling a package, or a version
+        of it, and when a report last found them
+      parameters:
+      - description: Usage filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchInventoryUsagesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchInventoryUsagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search inventory usages
+      tags:
+      - Inventory
   /api/v1beta1/pipeline/actions/ack:
     delete:
       description: Bring an acknowledged open action back in the search
@@ -1861,10 +3379,13 @@ paths:
       - application/json
       description: List all pipeline reports from the database
       parameters:
-      - description: SCM ID
+      - collectionFormat: multi
+        description: SCM ID, repeat it to keep the reports of any of several scms
         in: query
+        items:
+          type: string
         name: scmid
-        type: string
+        type: array
       - description: Limit the number of reports returned, default is 100
         in: query
         name: limit
@@ -2062,10 +3583,13 @@ paths:
     get:
       description: List SCMs data from the database
       parameters:
-      - description: ID of the SCM
+      - collectionFormat: multi
+        description: ID of the SCM, repeat it for several
         in: query
+        items:
+          type: string
         name: scmid
-        type: string
+        type: array
       - description: URL of the SCM
         in: query
         name: url
@@ -2263,6 +3787,122 @@ paths:
       summary: Revoke an API token
       tags:
       - Tokens
+  /api/v1beta1/vulnerabilities/{id}:
+    get:
+      description: Get an advisory by id or alias, such as a CVE, as each vulnerability
+        database reports it, with the package versions of the inventory it affects.
+        The query parameters narrow those package versions as the same filters of
+        a search do, so the package count matches the search's.
+      parameters:
+      - description: Advisory id or alias, such as CVE-2024-45338 or GHSA-w32m-9786-jp63
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Only list the versions of that package, such as pkg:golang/golang.org/x/net
+        in: query
+        name: purl
+        type: string
+      - collectionFormat: multi
+        description: Only list the packages of these purl types, such as npm
+        in: query
+        items:
+          type: string
+        name: type
+        type: array
+      - description: Only list the packages whose name contains it, case ignored
+        in: query
+        name: name
+        type: string
+      - description: Only list that version of the package
+        in: query
+        name: version
+        type: string
+      - collectionFormat: multi
+        description: Only list the package versions used by these scms, none for the
+          pipelines running without scm
+        in: query
+        items:
+          type: string
+        name: scmid
+        type: array
+      - collectionFormat: multi
+        description: Only list the package versions used in a branch of these repository
+          urls
+        in: query
+        items:
+          type: string
+        name: repository
+        type: array
+      - description: Only list the package versions the advisory was first reported
+          against at or after that time, such as 2026-12-26 09:00:00+01:00
+        in: query
+        name: detected_after
+        type: string
+      - description: Only list the package versions the advisory was first reported
+          against before that time
+        in: query
+        name: detected_before
+        type: string
+      - description: Only list the package versions some pipeline handles in that
+          role, in_use or available
+        in: query
+        name: role
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.GetVulnerabilityResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Get a vulnerability
+      tags:
+      - Vulnerabilities
+  /api/v1beta1/vulnerabilities/search:
+    post:
+      consumes:
+      - application/json
+      description: Search the advisories the vulnerability databases report against
+        the package versions of the inventory, the most severe first. An advisory
+        known to several databases is listed once per database.
+      parameters:
+      - description: Vulnerability filters
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/server.SearchVulnerabilitiesRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/server.SearchVulnerabilitiesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/server.DefaultResponseModel'
+      summary: Search vulnerabilities
+      tags:
+      - Vulnerabilities
   /api/v1beta1/whoami:
     get:
       description: Return the identity, permission and token scopes behind the credential

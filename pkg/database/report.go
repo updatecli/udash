@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sirupsen/logrus"
 	"github.com/stephenafamo/bob"
@@ -86,19 +88,24 @@ func SearchReport(ctx context.Context, id string) (*model.PipelineReport, error)
 	return &report, nil
 }
 
+// SearchLatestReportsParams are the filters of SearchLatestReports. ScmIDs adds more
+// scms to ScmID, and Repositories every branch of these repository urls: the reports
+// targeting any of them are kept.
 type SearchLatestReportsParams struct {
-	Ctx         context.Context
-	ScmID       string
-	SourceID    string
-	ConditionID string
-	TargetID    string
-	Options     ReportSearchOptions
-	StartTime   string
-	EndTime     string
-	Limit       int
-	Page        int
-	Latest      bool
-	Labels      map[string]string
+	Ctx          context.Context
+	ScmID        string
+	ScmIDs       []string
+	Repositories []string
+	SourceID     string
+	ConditionID  string
+	TargetID     string
+	Options      ReportSearchOptions
+	StartTime    string
+	EndTime      string
+	Limit        int
+	Page         int
+	Latest       bool
+	Labels       map[string]string
 	// Results restricts the search to the reports whose pipeline result is one of
 	// them. An empty list does not filter anything out.
 	Results []string
@@ -106,6 +113,11 @@ type SearchLatestReportsParams struct {
 	// a pull request still waiting to be merged, or to the ones which do not. A nil value
 	// does not filter anything out.
 	OpenAction *bool
+	// Purl restricts the search to the pipelines handling that package. With Latest, it
+	// follows the package inventory, which Version narrows down to a version of the
+	// package. Otherwise it follows the sources of every report, and Version is refused.
+	Purl    string
+	Version string
 }
 
 // SearchLatestReports searches the latest reports according some parameters.
@@ -175,7 +187,7 @@ func SearchLatestReports(params SearchLatestReportsParams) ([]SearchLatestReport
 		}
 	}
 
-	if err := applyScmFilter(params.Ctx, &query, params.ScmID); err != nil {
+	if err := applyScmFilter(&query, params.ScmID, params.ScmIDs, params.Repositories); err != nil {
 		return nil, 0, err
 	}
 
@@ -184,7 +196,7 @@ func SearchLatestReports(params SearchLatestReportsParams) ([]SearchLatestReport
 		// once it is picked: "failing" means failing now, not failing at some point in the
 		// range. Filtering first would pick the latest failed report of a pipeline fixed
 		// since. The scm summary reads its latest reports the same way.
-		query.Apply(sm.Columns("pipeline_result", openActionSQLExpr+" AS open_action"))
+		query.Apply(sm.Columns("pipeline_result", openActionSQLExpr+" AS open_action", "target_db_scm_ids"))
 
 		// DISTINCT ON has to be ordered by pipeline_id first, which is how it keeps the
 		// latest report of every pipeline, but it also left the results and their pages
@@ -205,9 +217,17 @@ func SearchLatestReports(params SearchLatestReportsParams) ([]SearchLatestReport
 				query.Apply(sm.Where(psql.Raw("NOT latest.open_action")))
 			}
 		}
+
+		if err := applyInventoryFilter(&query, "latest", params.Purl, params.Version); err != nil {
+			return nil, 0, err
+		}
 	} else {
 		applyResultFilter(&query, params.Results)
 		applyOpenActionFilter(&query, params.OpenAction)
+
+		if err := applyReportPurlFilter(&query, params.Purl, params.Version); err != nil {
+			return nil, 0, err
+		}
 	}
 
 	// Total counter query must be built before applying pagination
@@ -402,8 +422,15 @@ type ReportSummaryParams struct {
 	// StartTime and EndTime define an explicit time range, both must be provided.
 	StartTime string
 	EndTime   string
-	// ScmID restricts the summary to the reports of a specific scm.
-	ScmID string
+	// ScmID restricts the summary to the reports of a specific scm, ScmIDs to the
+	// reports of any of several, and Repositories to any branch of these repository urls.
+	ScmID        string
+	ScmIDs       []string
+	Repositories []string
+	// Purl restricts the summary to the reports which held a source following that
+	// package, according to each report: like the reports search through the history, it
+	// counts every run, so it cannot filter on a version.
+	Purl string
 	// Labels restricts the summary to the reports matching those labels.
 	Labels map[string]string
 	// Results restricts the summary to the reports whose pipeline result is one of
@@ -480,7 +507,12 @@ func SearchReportsSummary(params ReportSummaryParams) ([]ReportResultSummaryEntr
 		sm.OrderBy(dateTrunc),
 	)
 
-	if err := applyScmFilter(params.Ctx, &query, params.ScmID); err != nil {
+	if err := applyScmFilter(&query, params.ScmID, params.ScmIDs, params.Repositories); err != nil {
+		return nil, 0, err
+	}
+
+	// Only with a purl does the summary read the payload of the reports in the range.
+	if err := applyReportPurlFilter(&query, params.Purl, ""); err != nil {
 		return nil, 0, err
 	}
 
@@ -722,6 +754,7 @@ func InsertReport(ctx context.Context, report reports.Report, publisher Publishe
 	}
 
 	var targetDBScmIDs []uuid.UUID
+	targetSCMs := map[string][]uuid.UUID{}
 	for targetID, target := range report.Targets {
 		if target.Scm.URL != "" && target.Scm.Branch.Target != "" {
 			url := target.Scm.URL
@@ -753,11 +786,13 @@ func InsertReport(ctx context.Context, report reports.Report, publisher Publishe
 				}
 
 				targetDBScmIDs = append(targetDBScmIDs, parsedID)
+				targetSCMs[targetID] = append(targetSCMs[targetID], parsedID)
 			default:
 				for _, id := range ids {
 					if !slices.Contains(targetDBScmIDs, id.ID) {
 						targetDBScmIDs = append(targetDBScmIDs, id.ID)
 					}
+					targetSCMs[targetID] = append(targetSCMs[targetID], id.ID)
 				}
 			}
 		}
@@ -803,7 +838,7 @@ func InsertReport(ctx context.Context, report reports.Report, publisher Publishe
 			psql.Arg(publisher.Subject),
 			psql.Arg(publisher.TokenID),
 		),
-		im.Returning("id"),
+		im.Returning("id", "created_at"),
 	)
 
 	queryString, args, err := query.Build(ctx)
@@ -813,12 +848,14 @@ func InsertReport(ctx context.Context, report reports.Report, publisher Publishe
 	}
 
 	var reportID uuid.UUID
-	err = DB.QueryRow(ctx, queryString, args...).Scan(
-		&reportID,
-	)
-	if err != nil {
+	var createdAt time.Time
+	if err := DB.QueryRow(ctx, queryString, args...).Scan(&reportID, &createdAt); err != nil {
 		logrus.Errorf("query failed: %s\n\t=> %q", err, queryString)
 		return "", err
+	}
+
+	if err := recordReportInventory(ctx, reportID, report.ID, createdAt, collectInventory(report, targetSCMs)); err != nil {
+		logrus.Errorf("report %s of pipeline %q: recording the package inventory: %s", reportID, report.ID, err)
 	}
 
 	return reportID.String(), nil
@@ -878,12 +915,50 @@ func resolveConfigID(ctx context.Context, resourceType, resourceID string, confi
 	}
 }
 
-// DeleteReport deletes a report from the database.
+// lockReportInventoryPackagesQuery locks the packages of the inventory usages last found
+// by the report $1, in the order recordInventory upserts them: byte order, which the
+// "C" collation gives whatever the collation of the database.
+const lockReportInventoryPackagesQuery = `
+SELECT p.id FROM inventory_packages p
+WHERE p.id IN (SELECT u.package_id FROM inventory_usages u WHERE u.last_report_id = $1)
+ORDER BY p.purl COLLATE "C", p.version COLLATE "C"
+FOR UPDATE`
+
+// deleteReportInventoryQuery deletes the inventory usages last found by the report $1,
+// dates their packages from the remaining usages, and deletes the packages left without
+// any, unless they are skipped.
+//
+// $2 is the creation date of the report. A package found since, by a report published
+// while this statement waits on its row, is left alone: the remaining usages are read
+// from the snapshot taken before that report was stored.
+const deleteReportInventoryQuery = `
+WITH deleted AS (
+	DELETE FROM inventory_usages WHERE last_report_id = $1 RETURNING package_id
+), affected AS (
+	SELECT DISTINCT package_id FROM deleted
+), remaining AS (
+	SELECT a.package_id, max(u.last_pipeline_report_at) AS last_pipeline_report_at
+	FROM affected a
+	INNER JOIN inventory_usages u ON u.package_id = a.package_id AND u.last_report_id <> $1
+	GROUP BY a.package_id
+), dated AS (
+	UPDATE inventory_packages p SET last_pipeline_report_at = r.last_pipeline_report_at
+	FROM remaining r WHERE p.id = r.package_id AND p.last_pipeline_report_at <= $2
+)
+DELETE FROM inventory_packages p
+USING affected a
+WHERE p.id = a.package_id AND NOT p.skipped AND p.last_pipeline_report_at <= $2
+	AND NOT EXISTS (SELECT 1 FROM remaining r WHERE r.package_id = p.id)`
+
+// DeleteReport deletes a report from the database, along with the package inventory
+// usages it was the last report to find: the next report of the pipeline finds them
+// again if they are still current.
 func DeleteReport(ctx context.Context, id string) error {
 	//"DELETE FROM pipelineReports WHERE id=$1"
 	query := psql.Delete(
 		dm.From("pipelineReports"),
 		dm.Where(psql.Quote("id").EQ(psql.Arg(id))),
+		dm.Returning("id", "created_at"),
 	)
 
 	queryString, args, err := query.Build(ctx)
@@ -891,11 +966,34 @@ func DeleteReport(ctx context.Context, id string) error {
 		return fmt.Errorf("building query failed: %s\n\t%s", queryString, err)
 	}
 
-	if _, err := DB.Exec(ctx, queryString, args...); err != nil {
-		logrus.Errorf("query failed: %s", err)
-		return err
-	}
-	return nil
+	// A report published meanwhile can lock the same inventory rows, and postgres then
+	// aborts one of the transactions to break the deadlock.
+	return retryOnConflict(ctx, func() error {
+		return pgx.BeginFunc(ctx, DB, func(tx pgx.Tx) error {
+			var reportID uuid.UUID
+			var createdAt time.Time
+			err := tx.QueryRow(ctx, queryString, args...).Scan(&reportID, &createdAt)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				logrus.Errorf("query failed: %s", err)
+				return err
+			}
+
+			// Locking the packages first, in the order recordInventory upserts them, makes
+			// a report published meanwhile wait rather than deadlock.
+			if _, err := tx.Exec(ctx, lockReportInventoryPackagesQuery, reportID); err != nil {
+				return fmt.Errorf("locking the inventory packages of report %s: %w", id, err)
+			}
+
+			if _, err := tx.Exec(ctx, deleteReportInventoryQuery, reportID, createdAt); err != nil {
+				return fmt.Errorf("deleting the inventory usages of report %s: %w", id, err)
+			}
+
+			return nil
+		})
+	})
 }
 
 // SearchNumberOfReportsByPipelineID searches the number of reports for a specific pipeline id.
@@ -1060,53 +1158,55 @@ func applyOpenActionFilter(query *bob.BaseQuery[*dialect.SelectQuery], openActio
 	query.Apply(sm.Where(psql.Raw("NOT " + openActionSQLExpr)))
 }
 
-// applyScmFilter restricts the given query to the reports associated to a specific scm.
-// An empty scmID does not filter anything while "none", "null", or "nil" only keeps
-// the reports which are not associated to any scm.
-func applyScmFilter(ctx context.Context, query *bob.BaseQuery[*dialect.SelectQuery], scmID string) error {
+// applyScmFilter keeps the reports targeting any of the scms, or any branch of the
+// repository urls. Neither does not filter anything out. "none" keeps the reports
+// targeting no scm, on top of the other scm ids and repositories. An scm id or a
+// repository which does not exist matches nothing.
+func applyScmFilter(query *bob.BaseQuery[*dialect.SelectQuery], single string, list, repositories []string) error {
+	ids, err := scmIDList(single, list)
+	if err != nil {
+		return err
+	}
 
-	switch scmID {
-	case "":
-	case "none", "null", "nil":
-		// psql.Quote would quote the whole expression as a column identifier,
-		// so the cardinality call must be passed as a raw expression.
-		query.Apply(
-			sm.Where(
-				psql.Or(
-					psql.Raw("cardinality(target_db_scm_ids) = 0"),
-					psql.Quote("target_db_scm_ids").IsNull(),
-				),
-			),
-		)
+	urls, err := repositoryList(repositories)
+	if err != nil {
+		return err
+	}
 
-	default:
-		scm, _, err := GetSCM(ctx, GetSCMParams{ID: scmID})
+	withoutSCM := false
+	parsed := make([]string, 0, len(ids))
+	for _, id := range ids {
+		switch id {
+		case "none", "null", "nil":
+			withoutSCM = true
+			continue
+		}
+		value, err := parseUUIDParameter("scm id", id)
 		if err != nil {
-			logrus.Errorf("get scm data: %s", err)
 			return err
 		}
+		parsed = append(parsed, value.String())
+	}
 
-		switch len(scm) {
-		case 1:
-			query.Apply(
-				sm.Where(
-					psql.Raw(`target_db_scm_ids && ?`, fmt.Sprintf("{%s}", scm[0].ID.String())),
-				),
-			)
-		default:
-			// Zero rows means the caller asked for an scm which does not exist, and more
-			// than one should be impossible since the id is the primary key. Either way the
-			// filter cannot be built, and matching nothing is the only safe answer: applying
-			// no predicate at all would widen the query to every report instead of narrowing
-			// it to none.
-			if len(scm) == 0 {
-				logrus.Errorf("scm data not found")
-			} else {
-				logrus.Errorf("unexpected behavior: multiple scms found")
-			}
+	// The conditions are wrapped so their OR stays apart from the other where clauses.
+	conditions := []string{}
+	args := []any{}
+	if withoutSCM {
+		conditions = append(conditions, "cardinality(target_db_scm_ids) = 0", "target_db_scm_ids IS NULL")
+	}
 
-			query.Apply(sm.Where(psql.Raw("false")))
-		}
+	scmArray := fmt.Sprintf("{%s}", strings.Join(parsed, ","))
+	switch {
+	case len(urls) > 0:
+		conditions = append(conditions, "target_db_scm_ids && (ARRAY(SELECT id FROM scms WHERE url = ANY(?)) || ?::uuid[])")
+		args = append(args, urls, scmArray)
+	case len(parsed) > 0:
+		conditions = append(conditions, "target_db_scm_ids && ?")
+		args = append(args, scmArray)
+	}
+
+	if len(conditions) > 0 {
+		query.Apply(sm.Where(psql.Raw("("+strings.Join(conditions, " OR ")+")", args...)))
 	}
 
 	return nil

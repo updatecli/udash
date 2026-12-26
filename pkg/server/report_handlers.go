@@ -97,6 +97,11 @@ func SearchPipelineReports(c *gin.Context) {
 		// ScmID is the ID of the SCM to filter reports by
 		// This is optional and can be used to filter reports by a specific SCM
 		ScmID string `json:"scmid"`
+		// ScmIDs adds more scms to scmid: the reports targeting any of them are kept.
+		ScmIDs []string `json:"scmids,omitempty"`
+		// Repositories keeps the reports targeting any branch of these repository urls,
+		// alongside scmid and scmids.
+		Repositories []string `json:"repositories,omitempty"`
 		// SourceID is the ID of the source to filter reports by
 		// This is optional and can be used to filter reports by a specific source
 		SourceID string `json:"sourceid"`
@@ -138,6 +143,12 @@ func SearchPipelineReports(c *gin.Context) {
 		// change is already waiting in a pull request, which a result alone cannot express:
 		// {"results": ["✔"], "open_action": true}.
 		OpenAction *bool `json:"open_action,omitempty"`
+		// Purl filters reports by the pipelines handling that package, according to the
+		// package inventory, such as "pkg:docker/library/nginx". This is optional.
+		Purl string `json:"purl,omitempty"`
+		// Version narrows the purl filter down to a version of the package. It requires
+		// purl and latest.
+		Version string `json:"version,omitempty"`
 	}
 
 	queryParams := queryData{}
@@ -159,20 +170,24 @@ func SearchPipelineReports(c *gin.Context) {
 
 	dataset, totalCount, err := database.SearchLatestReports(
 		database.SearchLatestReportsParams{
-			Ctx:         c,
-			ScmID:       queryParams.ScmID,
-			SourceID:    queryParams.SourceID,
-			ConditionID: queryParams.ConditionID,
-			TargetID:    queryParams.TargetID,
-			Options:     database.ReportSearchOptions{Days: monitoringDurationDays},
-			StartTime:   queryParams.StartTime,
-			EndTime:     queryParams.EndTime,
-			Limit:       queryParams.Limit,
-			Page:        queryParams.Page,
-			Latest:      queryParams.Latest,
-			Labels:      queryParams.Labels,
-			Results:     queryParams.Results,
-			OpenAction:  queryParams.OpenAction,
+			Ctx:          c,
+			ScmID:        queryParams.ScmID,
+			ScmIDs:       queryParams.ScmIDs,
+			Repositories: queryParams.Repositories,
+			SourceID:     queryParams.SourceID,
+			ConditionID:  queryParams.ConditionID,
+			TargetID:     queryParams.TargetID,
+			Options:      database.ReportSearchOptions{Days: monitoringDurationDays},
+			StartTime:    queryParams.StartTime,
+			EndTime:      queryParams.EndTime,
+			Limit:        queryParams.Limit,
+			Page:         queryParams.Page,
+			Latest:       queryParams.Latest,
+			Labels:       queryParams.Labels,
+			Results:      queryParams.Results,
+			OpenAction:   queryParams.OpenAction,
+			Purl:         queryParams.Purl,
+			Version:      queryParams.Version,
 		},
 	)
 	if err != nil {
@@ -205,6 +220,12 @@ type SearchPipelineReportsSummaryRequest struct {
 	// ScmID is the ID of the SCM to filter reports by.
 	// Use "none" to only count the reports which are not attached to any SCM.
 	ScmID string `json:"scmid,omitempty"`
+	// ScmIDs adds more scms to scmid: the reports targeting any of them are counted.
+	// "none" adds the reports which are not attached to any SCM.
+	ScmIDs []string `json:"scmids,omitempty"`
+	// Repositories counts the reports targeting any branch of these repository urls,
+	// alongside scmid and scmids.
+	Repositories []string `json:"repositories,omitempty"`
 	// Labels is a map of labels to filter reports by.
 	Labels map[string]string `json:"labels,omitempty"`
 	// Results is a list of pipeline results to filter reports by, such as
@@ -219,6 +240,10 @@ type SearchPipelineReportsSummaryRequest struct {
 	// The same breakdown is reported without filtering anything out under the open_actions
 	// key of every bucket.
 	OpenAction *bool `json:"open_action,omitempty"`
+	// Purl counts only the reports which held a source following that package, such as
+	// "pkg:docker/library/nginx", according to each report. It counts every run, so it
+	// takes no version.
+	Purl string `json:"purl,omitempty"`
 	// StartTime is the start time for the time range filter.
 	// Time format is: 2006-01-02 15:04:05Z07:00
 	StartTime string `json:"start_time,omitempty"`
@@ -329,18 +354,21 @@ func SearchPipelineReportsSummary(c *gin.Context) {
 
 	dataset, totalCount, err := database.SearchReportsSummary(
 		database.ReportSummaryParams{
-			Ctx:         c,
-			Days:        days,
-			Hours:       hours,
-			Granularity: granularity,
-			MaxDays:     maxMonitoringDurationDays,
-			MaxBuckets:  maxSummaryBuckets,
-			ScmID:       queryParams.ScmID,
-			Labels:      queryParams.Labels,
-			Results:     queryParams.Results,
-			OpenAction:  queryParams.OpenAction,
-			StartTime:   queryParams.StartTime,
-			EndTime:     queryParams.EndTime,
+			Ctx:          c,
+			Days:         days,
+			Hours:        hours,
+			Granularity:  granularity,
+			MaxDays:      maxMonitoringDurationDays,
+			MaxBuckets:   maxSummaryBuckets,
+			ScmID:        queryParams.ScmID,
+			ScmIDs:       queryParams.ScmIDs,
+			Repositories: queryParams.Repositories,
+			Labels:       queryParams.Labels,
+			Results:      queryParams.Results,
+			OpenAction:   queryParams.OpenAction,
+			Purl:         queryParams.Purl,
+			StartTime:    queryParams.StartTime,
+			EndTime:      queryParams.EndTime,
 		},
 	)
 	if err != nil {
@@ -379,7 +407,7 @@ func SearchPipelineReportsSummary(c *gin.Context) {
 // @Summary List all pipeline reports
 // @Description List all pipeline reports from the database
 // @Tags Pipeline Reports
-// @Param scmid query string false "SCM ID"
+// @Param scmid query []string false "SCM ID, repeat it to keep the reports of any of several scms" collectionFormat(multi)
 // @Param limit query string false "Limit the number of reports returned, default is 100"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Param start_time query string false "Start time for filtering reports (RFC3339 format)"
@@ -393,7 +421,7 @@ func SearchPipelineReportsSummary(c *gin.Context) {
 // @Router /api/v1beta1/pipeline/reports [get]
 func ListPipelineReports(c *gin.Context) {
 	queryParams := c.Request.URL.Query()
-	scmID := queryParams.Get("scmid")
+	scmIDs := queryParams["scmid"]
 	startTime := queryParams.Get("start_time")
 	endTime := queryParams.Get("end_time")
 
@@ -431,7 +459,7 @@ func ListPipelineReports(c *gin.Context) {
 	dataset, totalCount, err := database.SearchLatestReports(
 		database.SearchLatestReportsParams{
 			Ctx:         c,
-			ScmID:       scmID,
+			ScmIDs:      scmIDs,
 			SourceID:    "",
 			ConditionID: "",
 			TargetID:    "",

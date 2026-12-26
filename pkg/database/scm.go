@@ -46,10 +46,13 @@ func InsertSCM(ctx context.Context, url, branch string) (string, error) {
 
 // GetSCMParams contains the filters used to look up scms.
 type GetSCMParams struct {
-	// ID restricts the lookup to a specific scm.
-	ID string
+	// ID, IDs and URLs return the scms matching any of them: ID or an id among IDs, or
+	// a repository among URLs. URL and Branch then narrow that.
+	ID  string
+	IDs []string
 	// URL restricts the lookup to the scms of a repository.
-	URL string
+	URL  string
+	URLs []string
 	// Branch restricts the lookup to the scms of a branch.
 	Branch string
 	// StartTime and EndTime restrict the lookup to the scms a report was published for
@@ -74,15 +77,23 @@ func GetSCM(ctx context.Context, params GetSCMParams) ([]model.SCM, int, error) 
 		sm.Where(psql.Quote("branch").NE(psql.Arg(""))),
 	)
 
-	if params.ID != "" {
-		// Checked here, since postgres would otherwise reject it as an internal error.
-		if _, err := uuid.Parse(params.ID); err != nil {
-			return nil, 0, fmt.Errorf("%w: parsing scm id %q: %w", ErrInvalidParameter, params.ID, err)
-		}
-
-		query.Apply(
-			sm.Where(psql.Quote("id").EQ(psql.Arg(params.ID))),
-		)
+	// The ids are parsed here, since postgres would otherwise reject one as an internal
+	// error.
+	ids, err := parseScmIDs(params.ID, params.IDs)
+	if err != nil {
+		return nil, 0, err
+	}
+	listedURLs, err := repositoryList(params.URLs)
+	if err != nil {
+		return nil, 0, err
+	}
+	switch {
+	case len(ids) > 0 && len(listedURLs) > 0:
+		query.Apply(sm.Where(psql.Raw("(id = ANY(?) OR url = ANY(?))", ids, listedURLs)))
+	case len(ids) > 0:
+		query.Apply(sm.Where(psql.Raw("id = ANY(?)", ids)))
+	case len(listedURLs) > 0:
+		query.Apply(sm.Where(psql.Raw("url = ANY(?)", listedURLs)))
 	}
 
 	if params.URL != "" {
@@ -203,7 +214,11 @@ type GetSCMSummaryParams struct {
 	// OpenAction restricts the summary to the pipelines which carry an open action, such as
 	// a pull request still waiting to be merged, or to the ones which do not. A nil value
 	// does not filter anything out.
-	OpenAction   *bool
+	OpenAction *bool
+	// Purl restricts the summary to the pipelines handling that package now, according to
+	// the inventory, and Version to the ones using that version of it.
+	Purl         string
+	Version      string
 	TotalCount   int
 	TotalActions int
 	Ctx          context.Context
@@ -218,6 +233,14 @@ type GetSCMSummaryParams struct {
 func GetSCMSummary(params GetSCMSummaryParams) (*SCMDataset, error) {
 
 	dataset := SCMDataset{}
+
+	// The package filter is checked before any scm is known, so that a malformed one is
+	// refused even when no scm matches.
+	if params.Purl != "" || params.Version != "" {
+		if _, _, err := inventoryUsageCondition("r.pipeline_id", "true", params.Purl, params.Version); err != nil {
+			return nil, err
+		}
+	}
 
 	summaries := map[uuid.UUID]*scmSummary{}
 	scmIDs := []uuid.UUID{}
@@ -332,6 +355,17 @@ func summarizeSCMs(params GetSCMSummaryParams, scmIDs []uuid.UUID, summaries map
 		sm.OrderBy("r.pipeline_id"),
 		sm.OrderBy("r.updated_at").Desc(),
 	)
+
+	// The package only depends on the pipeline and the scm, so it narrows the reports of
+	// each scm before the latest one of every pipeline is picked. A pipeline handling it
+	// in one of the scms of a report is not counted under the others.
+	if params.Purl != "" || params.Version != "" {
+		condition, args, err := inventoryUsageCondition("r.pipeline_id", "(u.scm_id IS NULL OR u.scm_id = s.scm_id)", params.Purl, params.Version)
+		if err != nil {
+			return err
+		}
+		latestReports.Apply(sm.Where(psql.Raw(condition, args...)))
+	}
 
 	query := psql.Select(
 		sm.With("filtered_reports").As(filteredReports),
