@@ -47,6 +47,15 @@ func TestNormalizeVersion(t *testing.T) {
 		{"docker", "nginx:v1.2.3", "v1.2.3", true},
 		{"docker", "library/nginx:1.2.3", "1.2.3", true},
 		{"golang", "example.com/module@v1.2.3", "1.2.3", true},
+		{"pypi", "package=1.2.3", "1.2.3", true},
+		{"npm", "=1.2.3", "1.2.3", true},
+		// A comparison operator is kept, a range is no exact version.
+		{"pypi", ">=1.2.3", ">=1.2.3", true},
+		{"pypi", "requests>=2.31", ">=2.31", true},
+		{"pypi", "requests==2.31", "==2.31", true},
+		{"pypi", "requests~=2.31", "~=2.31", true},
+		{"npm", "<=1.2.3", "<=1.2.3", true},
+		{"pypi", "requests: >=2.31", "", false},
 		{"docker", string(make([]byte, maxInventoryVersionLength+1)), "", false},
 	} {
 		got, ok := normalizeVersion(tt.purlType, tt.in)
@@ -114,6 +123,38 @@ func TestCollectInventoryTrustsReportedPurls(t *testing.T) {
 
 	require.Len(t, got.entries, 1)
 	assert.Equal(t, "pkg:docker/team/app?repository_url=localhost:5000", got.entries[0].purl)
+}
+
+func TestSameVersionShape(t *testing.T) {
+	assert.True(t, sameVersionShape("1.2.3", "v1.2.2"))
+	assert.False(t, sameVersionShape("1.2.3", "release-1.2.2"), "target text")
+	assert.True(t, sameVersionShape("1a2b3c4d5e6f70819a2b3c4d5e6f70819a2b3c4d", "fe3d3c4d5e6f70819a2b3c4d5e6f70819a2b3c4d"),
+		"two commit ids, whatever their first character")
+	assert.False(t, sameVersionShape("1a2b3c4d5e6f70819a2b3c4d5e6f70819a2b3c4d", "fe3d3c4"), "commit ids of different lengths")
+	assert.False(t, sameVersionShape("1a2b3c4d", "release-1"), "target text next to a commit id")
+}
+
+func TestCollectInventoryAvailableWithoutSCM(t *testing.T) {
+	scm := uuid.New()
+	got := collectInventory(reports.Report{
+		ID: "pipeline",
+		Sources: map[string]*result.Source{
+			"nginx": {Result: result.SUCCESS, Information: "1.27.3", TransformedInformation: "1.27.3", Purl: "pkg:docker/library/nginx"},
+		},
+		Targets: map[string]*result.Target{
+			"compose": {SourceID: "nginx", Result: result.SUCCESS, Information: "1.27.2"},
+			"local":   {SourceID: "nginx", Result: result.SUCCESS, Information: "1.27.1"},
+		},
+	}, map[string][]uuid.UUID{"compose": {scm}})
+
+	available := []uuid.UUID{}
+	for _, e := range got.entries {
+		if e.role == InventoryRoleAvailable {
+			available = append(available, e.scmID)
+		}
+	}
+	assert.ElementsMatch(t, []uuid.UUID{scm, uuid.Nil}, available,
+		"the target without scm gets the available version to compare to, next to the one with an scm")
 }
 
 func TestCollectInventoryRejectsTargetText(t *testing.T) {
@@ -1228,6 +1269,37 @@ func TestInventory(t *testing.T) {
 
 		assert.Empty(t, inUseSCMs(t, "1.27.2"), "the older report must not record what the newer one superseded")
 		assert.Equal(t, []string{"https://example.com/app.git"}, inUseSCMs(t, "1.27.3"))
+	})
+
+	t.Run("a report arriving after a newer one which found nothing keeps what it found", func(t *testing.T) {
+		reset(t)
+
+		older := nginxReport("bump", "app", "1.27.2", "1.27.3")
+		id, err := InsertReport(ctx, older, Publisher{})
+		require.NoError(t, err)
+		_, err = DB.Exec(ctx, "TRUNCATE inventory_usages, inventory_packages, inventory_package_vulnerabilities, inventory_package_scans")
+		require.NoError(t, err)
+
+		// The newer report failed to read what is in use: it tells nothing about it.
+		failed := nginxReport("bump", "app", "", "1.27.3")
+		failed.Targets["dockerfile"].Result = result.FAILURE
+		newer, err := InsertReport(ctx, failed, Publisher{})
+		require.NoError(t, err)
+		var newerAt time.Time
+		require.NoError(t, DB.QueryRow(ctx, "SELECT created_at FROM pipelineReports WHERE id = $1", newer).Scan(&newerAt))
+
+		tx, err := DB.Begin(ctx)
+		require.NoError(t, err)
+		defer func() { _ = tx.Rollback(ctx) }()
+		scms, _, err := GetSCM(ctx, GetSCMParams{URL: "https://example.com/app.git", Branch: "main"})
+		require.NoError(t, err)
+		require.Len(t, scms, 1)
+		require.NoError(t, recordInventory(ctx, tx, uuid.MustParse(id), "bump", newerAt.Add(-time.Hour),
+			collectInventory(older, map[string][]uuid.UUID{"dockerfile": {scms[0].ID}})))
+		require.NoError(t, tx.Commit(ctx))
+
+		assert.Equal(t, []string{"https://example.com/app.git"}, inUseSCMs(t, "1.27.2"),
+			"the version in use the older report found is the last one known")
 	})
 
 	t.Run("a target failing in an scm keeps what was in use there", func(t *testing.T) {

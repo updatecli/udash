@@ -234,6 +234,14 @@ func GetSCMSummary(params GetSCMSummaryParams) (*SCMDataset, error) {
 
 	dataset := SCMDataset{}
 
+	// The package filter is checked before any scm is known, so that a malformed one is
+	// refused even when no scm matches.
+	if params.Purl != "" || params.Version != "" {
+		if _, _, err := inventoryUsageCondition("r.pipeline_id", "true", params.Purl, params.Version); err != nil {
+			return nil, err
+		}
+	}
+
 	summaries := map[uuid.UUID]*scmSummary{}
 	scmIDs := []uuid.UUID{}
 
