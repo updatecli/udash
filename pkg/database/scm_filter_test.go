@@ -25,3 +25,20 @@ func TestScmIDList(t *testing.T) {
 	_, err = scmIDList("", many[:MaxScmIDs])
 	assert.NoError(t, err)
 }
+
+// TestGetSCMSummaryValidatesPackageFilter covers a summary matching no scm: it needs no
+// database, and must still refuse a malformed package filter.
+func TestGetSCMSummaryValidatesPackageFilter(t *testing.T) {
+	for name, params := range map[string]GetSCMSummaryParams{
+		"malformed purl":        {Purl: "nginx"},
+		"version without purl":  {Version: "1.2.3"},
+		"purl carrying version": {Purl: "pkg:docker/library/nginx@1.2.3"},
+	} {
+		_, err := GetSCMSummary(params)
+		assert.ErrorIs(t, err, ErrInvalidParameter, name)
+	}
+
+	dataset, err := GetSCMSummary(GetSCMSummaryParams{Purl: "pkg:docker/library/nginx", Version: "1.2.3"})
+	require.NoError(t, err, "a valid filter matching no scm")
+	assert.Empty(t, dataset.Data)
+}

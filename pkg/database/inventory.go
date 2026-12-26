@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -135,13 +136,38 @@ func normalizeVersion(purlType, s string) (string, bool) {
 // trimVersionLabel drops the text naming what a version belongs to, such as the "nginx:"
 // of "nginx:1.2.3": everything up to the last ":", "/", "@" or "=" before the first
 // digit. A digest such as "sha256:0123" has a digit before its ":" and is kept whole.
+//
+// A comparison operator ending with "=", such as the ">=" of "requests>=2.31", is part
+// of the value: it is kept, so that a range never passes for the exact version it
+// starts at, while "package=1.2.3" still loses its label.
 func trimVersionLabel(v string) string {
 	firstDigit := strings.IndexFunc(v, unicode.IsDigit)
 	if firstDigit < 0 {
 		return v
 	}
+	head := v[:firstDigit]
+
+	// operator is where a comparison operator such as ">=", "==" or "~=" starts, right
+	// before the first digit. A lone "=" separates a label instead.
+	operator := len(head)
+	if strings.HasSuffix(head, "=") {
+		operator = len(head) - 1
+		for operator > 0 && strings.IndexByte("<>!~=", head[operator-1]) >= 0 {
+			operator--
+		}
+		if len(head)-operator == 1 {
+			operator = len(head)
+		}
+	}
+
 	// A label holding whitespace is rather a whole line, rejected as a version.
-	if i := strings.LastIndexAny(v[:firstDigit], ":/@="); i >= 0 && strings.IndexFunc(v[:i], unicode.IsSpace) < 0 {
+	if operator < len(head) {
+		if strings.IndexFunc(head[:operator], unicode.IsSpace) >= 0 {
+			return v
+		}
+		return v[operator:]
+	}
+	if i := strings.LastIndexAny(head, ":/@="); i >= 0 && strings.IndexFunc(v[:i], unicode.IsSpace) < 0 {
 		return v[i+1:]
 	}
 	return v
@@ -218,12 +244,32 @@ func targetVersion(information, prefix, suffix string) string {
 // sameVersionShape tells whether two versions both start with a digit, once a leading
 // "v" is ignored, or both do not. A target value shaped unlike the version its source
 // found most likely carries text added by the target rather than a version.
+//
+// Two commit ids of the same length are alike whatever their first character, "1a2b..."
+// and "fe3d..." being the same kind of value.
 func sameVersionShape(a, b string) bool {
+	if len(a) == len(b) && isCommitID(a) && isCommitID(b) {
+		return true
+	}
 	startsWithDigit := func(v string) bool {
 		v = trimVersionPrefix(v)
 		return v != "" && v[0] >= '0' && v[0] <= '9'
 	}
 	return startsWithDigit(a) == startsWithDigit(b)
+}
+
+// isCommitID tells whether v reads as a commit id: 7 to 64 hexadecimal characters, from
+// an abbreviated git commit to a full sha256 one.
+func isCommitID(v string) bool {
+	if len(v) < 7 || len(v) > 64 {
+		return false
+	}
+	for i := range len(v) {
+		if !strings.ContainsRune("0123456789abcdefABCDEF", rune(v[i])) {
+			return false
+		}
+	}
+	return true
 }
 
 // inventoryScope is what a report tells about a package, for a role, in an scm.
@@ -334,8 +380,14 @@ func collectInventory(report reports.Report, targetSCMs map[string][]uuid.UUID) 
 		targetIDs := targetsBySource[sourceID]
 		slices.Sort(targetIDs)
 
+		// What is available is recorded in the scope of every target it feeds, a target
+		// without scm included, so that its version in use always has one to compare to.
 		scmIDs := []uuid.UUID{}
 		for _, targetID := range targetIDs {
+			if len(targetSCMs[targetID]) == 0 {
+				scmIDs = appendUnique(scmIDs, uuid.Nil)
+				continue
+			}
 			scmIDs = appendUnique(scmIDs, targetSCMs[targetID]...)
 		}
 
@@ -400,15 +452,100 @@ ON CONFLICT ON CONSTRAINT inventory_usages_unique DO UPDATE SET
 	last_pipeline_report_at = GREATEST(inventory_usages.last_pipeline_report_at, EXCLUDED.last_pipeline_report_at),
 	updated_at = EXCLUDED.updated_at`
 
-// newerPipelineReportsQuery returns the scms covered by the reports of the pipeline $1
-// newer than $2, other than $3, and whether there is any such report.
+// newerPipelineReportsQuery returns the reports of the pipeline $1 newer than $2, other
+// than $3, with the scms they cover.
 const newerPipelineReportsQuery = `
-SELECT
-	COALESCE(array_agg(DISTINCT s.id) FILTER (WHERE s.id IS NOT NULL), ARRAY[]::uuid[]),
-	count(r.id) > 0
+SELECT r.data, COALESCE(r.target_db_scm_ids, ARRAY[]::uuid[])
 FROM pipelineReports r
-LEFT JOIN LATERAL unnest(r.target_db_scm_ids) AS s(id) ON true
 WHERE r.pipeline_id = $1 AND r.created_at > $2 AND r.id <> $3`
+
+// newerReports is what the reports of a pipeline newer than the one recorded tell.
+type newerReports struct {
+	inventories []reportInventory
+	// scmIDs lists the scms the newer reports cover.
+	scmIDs []uuid.UUID
+}
+
+// readNewerReports reads what the reports of pipelineID newer than seenAt, other than
+// reportID, tell about the packages of the pipeline.
+func readNewerReports(ctx context.Context, tx pgx.Tx, pipelineID string, seenAt time.Time, reportID uuid.UUID) (newerReports, error) {
+	newer := newerReports{}
+
+	rows, err := tx.Query(ctx, newerPipelineReportsQuery, pipelineID, seenAt, reportID)
+	if err != nil {
+		return newer, err
+	}
+	type stored struct {
+		data   []byte
+		scmIDs []uuid.UUID
+	}
+	all, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (stored, error) {
+		s := stored{}
+		err := row.Scan(&s.data, &s.scmIDs)
+		return s, err
+	})
+	if err != nil {
+		return newer, err
+	}
+
+	// scms caches the scms of a url and branch, as InsertReport resolved them.
+	scms := map[[2]string][]uuid.UUID{}
+	for _, s := range all {
+		newer.scmIDs = appendUnique(newer.scmIDs, s.scmIDs...)
+
+		report := reports.Report{}
+		if err := json.Unmarshal(s.data, &report); err != nil {
+			return newer, fmt.Errorf("reading a newer report: %w", err)
+		}
+
+		targetSCMs := map[string][]uuid.UUID{}
+		for targetID, target := range report.Targets {
+			if target == nil || target.Scm.URL == "" || target.Scm.Branch.Target == "" {
+				continue
+			}
+			key := [2]string{target.Scm.URL, target.Scm.Branch.Target}
+			ids, ok := scms[key]
+			if !ok {
+				rows, err := tx.Query(ctx, "SELECT id FROM scms WHERE url = $1 AND branch = $2", key[0], key[1])
+				if err != nil {
+					return newer, err
+				}
+				if ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+					return newer, err
+				}
+				scms[key] = ids
+			}
+			// Only the scms the report was stored with count: one garbage collected and
+			// created again since is not the one it told about.
+			for _, id := range ids {
+				if slices.Contains(s.scmIDs, id) {
+					targetSCMs[targetID] = append(targetSCMs[targetID], id)
+				}
+			}
+		}
+
+		newer.inventories = append(newer.inventories, collectInventory(report, targetSCMs))
+	}
+
+	return newer, nil
+}
+
+// supersedes tells whether a newer report told what is current in the scope s: it found
+// every version there, or it no longer follows the package there. A newer report which
+// failed to find a version in s, or which may follow packages it did not report, told
+// nothing about it, and what an older report found there still holds.
+func (n newerReports) supersedes(s inventoryScope) bool {
+	for _, newer := range n.inventories {
+		if slices.Contains(newer.complete, s) {
+			return true
+		}
+		if len(newer.purls) > 0 && newer.allPurls && !slices.Contains(newer.purls, s.purl) &&
+			(s.scmID == uuid.Nil || slices.Contains(newer.scmIDs, s.scmID)) {
+			return true
+		}
+	}
+	return false
+}
 
 // pruneInventoryUsagesQuery deletes the older usages of a pipeline, in the scopes $4,
 // $5 and $6 (purl, role, scm) the report found every version of, which it did not find
@@ -474,9 +611,10 @@ func recordReportInventory(ctx context.Context, reportID uuid.UUID, pipelineID s
 // recordInventory stores the package versions a report found, and deletes the usages of
 // its pipeline the report superseded. seenAt is the creation date of the report.
 //
-// A newer report of the pipeline already told what is current in its scms, including
-// what it no longer found, so this one changes nothing there. What a pipeline found
-// without scm, such as a source feeding no target, is told by every report of it.
+// A newer report of the pipeline which told what is current in a scope, by finding every
+// version there or no longer following the package there, leaves this one nothing to
+// change in it. What a pipeline found without scm, such as a source feeding no target,
+// is told by every report of it.
 func recordInventory(ctx context.Context, tx pgx.Tx, reportID uuid.UUID, pipelineID string, seenAt time.Time, inventory reportInventory) error {
 	// The report is recorded in a transaction of its own, so it may have been deleted
 	// since, along with the inventory it had then: none. Its inventory is then left out.
@@ -490,8 +628,7 @@ func recordInventory(ctx context.Context, tx pgx.Tx, reportID uuid.UUID, pipelin
 		return fmt.Errorf("locking report %s: %w", reportID, err)
 	}
 
-	newerSCMs := []uuid.UUID{}
-	anyNewer := false
+	newer := newerReports{}
 
 	if pipelineID != "" {
 		// Reports of the same pipeline record their inventory one after the other, so
@@ -500,17 +637,13 @@ func recordInventory(ctx context.Context, tx pgx.Tx, reportID uuid.UUID, pipelin
 			return fmt.Errorf("locking the inventory of pipeline %q: %w", pipelineID, err)
 		}
 
-		if err := tx.QueryRow(ctx, newerPipelineReportsQuery, pipelineID, seenAt, reportID).Scan(&newerSCMs, &anyNewer); err != nil {
+		if newer, err = readNewerReports(ctx, tx, pipelineID, seenAt, reportID); err != nil {
 			return fmt.Errorf("looking up newer reports: %w", err)
 		}
 	}
-
-	isSuperseded := func(s inventoryScope) bool {
-		if s.scmID == uuid.Nil {
-			return anyNewer
-		}
-		return slices.Contains(newerSCMs, s.scmID)
-	}
+	newerSCMs := newer.scmIDs
+	anyNewer := len(newer.inventories) > 0
+	isSuperseded := newer.supersedes
 
 	packageIDs := map[[2]string]uuid.UUID{}
 	for _, e := range inventory.entries {
