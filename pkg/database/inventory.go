@@ -438,6 +438,14 @@ WHERE p.id = u.package_id
 	AND (u.scm_id = ANY($4::uuid[]) OR ($6 AND u.scm_id IS NULL))
 	AND NOT (p.purl = ANY($5::text[]))`
 
+// lockInventoryPackagesQuery locks the packages $1, in the order recordInventory upserts
+// them.
+const lockInventoryPackagesQuery = `
+SELECT p.id FROM inventory_packages p
+WHERE p.id = ANY($1::uuid[])
+ORDER BY p.purl COLLATE "C", p.version COLLATE "C"
+FOR UPDATE`
+
 // deleteUnusedInventoryPackagesQuery deletes the packages $1 left without any usage,
 // unless they are skipped or were found since $2 by a report published meanwhile.
 const deleteUnusedInventoryPackagesQuery = `
@@ -470,6 +478,18 @@ func recordReportInventory(ctx context.Context, reportID uuid.UUID, pipelineID s
 // what it no longer found, so this one changes nothing there. What a pipeline found
 // without scm, such as a source feeding no target, is told by every report of it.
 func recordInventory(ctx context.Context, tx pgx.Tx, reportID uuid.UUID, pipelineID string, seenAt time.Time, inventory reportInventory) error {
+	// The report is recorded in a transaction of its own, so it may have been deleted
+	// since, along with the inventory it had then: none. Its inventory is then left out.
+	// Locking it otherwise makes a deletion meanwhile wait, and see this inventory.
+	locked := 0
+	err := tx.QueryRow(ctx, "SELECT 1 FROM pipelineReports WHERE id = $1 FOR SHARE", reportID).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("locking report %s: %w", reportID, err)
+	}
+
 	newerSCMs := []uuid.UUID{}
 	anyNewer := false
 
@@ -558,6 +578,12 @@ func recordInventory(ctx context.Context, tx pgx.Tx, reportID uuid.UUID, pipelin
 	}
 
 	if len(pruned) > 0 {
+		// Locked first, so that the deletion reads the usages a report published
+		// meanwhile committed: a single statement would read them from the snapshot
+		// taken before waiting on its rows, and cascade the new usages away.
+		if _, err := tx.Exec(ctx, lockInventoryPackagesQuery, pruned); err != nil {
+			return fmt.Errorf("locking packages left without usage: %w", err)
+		}
 		if _, err := tx.Exec(ctx, deleteUnusedInventoryPackagesQuery, pruned, seenAt); err != nil {
 			return fmt.Errorf("deleting packages left without usage: %w", err)
 		}
@@ -987,7 +1013,7 @@ func SearchInventoryUsages(ctx context.Context, params SearchInventoryUsagesPara
 		sm.Columns(
 			"u.package_id", "p.purl", "p.version", "u.role", "u.pipeline_id",
 			"COALESCE(r.pipeline_name, '')",
-			"s.id", "s.url", "s.branch",
+			"u.scm_id", "s.url", "s.branch",
 			"u.last_report_id", "u.created_at", "u.updated_at", "u.last_pipeline_report_at",
 		),
 		sm.From(query).As("page"),

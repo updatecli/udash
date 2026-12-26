@@ -852,6 +852,16 @@ func TestInventory(t *testing.T) {
 		assert.Equal(t, 1, total, "none combines with scm ids")
 		_, _, err = GetSCM(ctx, GetSCMParams{IDs: tooMany})
 		assert.ErrorIs(t, err, ErrInvalidParameter)
+
+		// A usage whose scm got garbage collected meanwhile still tells its id.
+		_, err = DB.Exec(ctx, "DELETE FROM scms WHERE id = $1", app2)
+		require.NoError(t, err)
+		usages, total, err = SearchInventoryUsages(ctx, SearchInventoryUsagesParams{Purl: "pkg:docker/library/nginx", Role: InventoryRoleInUse, ScmID: app2})
+		require.NoError(t, err)
+		require.Equal(t, 1, total)
+		require.NotNil(t, usages[0].SCM, "a usage of a deleted scm is not one without scm")
+		assert.Equal(t, app2, usages[0].SCM.ID.String())
+		assert.Empty(t, usages[0].SCM.URL)
 	})
 
 	t.Run("none keeps the usages of pipelines running without scm", func(t *testing.T) {
@@ -1289,6 +1299,28 @@ func TestInventory(t *testing.T) {
 		assert.Equal(t, otherAt, packages[0].LastPipelineReportAt, "1.27.3 is dated from the report left")
 	})
 
+	t.Run("the inventory of a report deleted before it is recorded is left out", func(t *testing.T) {
+		reset(t)
+
+		report := nginxReport("bump", "app", "1.27.2", "1.27.3")
+		id, err := InsertReport(ctx, report, Publisher{})
+		require.NoError(t, err)
+		scms, _, err := GetSCM(ctx, GetSCMParams{URL: "https://example.com/app.git", Branch: "main"})
+		require.NoError(t, err)
+		require.Len(t, scms, 1)
+		require.NoError(t, DeleteReport(ctx, id))
+		require.Empty(t, inUseSCMs(t, "1.27.2"))
+
+		// The inventory of the report gets recorded after its deletion.
+		require.NoError(t, recordReportInventory(ctx, uuid.MustParse(id), "bump", time.Now().UTC(),
+			collectInventory(report, map[string][]uuid.UUID{"dockerfile": {scms[0].ID}})))
+
+		assert.Empty(t, inUseSCMs(t, "1.27.2"))
+		packages, _, err := SearchInventoryPackages(ctx, SearchInventoryPackagesParams{})
+		require.NoError(t, err)
+		assert.Empty(t, packages)
+	})
+
 	t.Run("a pipeline no longer following a package stops using it", func(t *testing.T) {
 		reset(t)
 
@@ -1480,10 +1512,13 @@ func TestInventory(t *testing.T) {
 		older := nginxReport("bump", "app", "1.27.2", "1.27.3")
 		infra := *older.Targets["dockerfile"]
 		older.Targets["infra"] = &infra
+		// Only a stored report gets its inventory recorded.
+		olderID, err := InsertReport(ctx, nginxReport("unrelated", "unrelated", "9.9.0", "9.9.1"), Publisher{})
+		require.NoError(t, err)
 		tx, err := DB.Begin(ctx)
 		require.NoError(t, err)
 		defer func() { _ = tx.Rollback(ctx) }()
-		require.NoError(t, recordInventory(ctx, tx, uuid.New(), "bump", newerAt.Add(-time.Hour),
+		require.NoError(t, recordInventory(ctx, tx, uuid.MustParse(olderID), "bump", newerAt.Add(-time.Hour),
 			collectInventory(older, map[string][]uuid.UUID{
 				"dockerfile": {appSCMs[0].ID},
 				"infra":      {uuid.MustParse(infraID)},
