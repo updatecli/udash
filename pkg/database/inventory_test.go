@@ -308,7 +308,7 @@ func TestInventory(t *testing.T) {
 
 	reset := func(t *testing.T) {
 		t.Helper()
-		_, err := DB.Exec(ctx, "TRUNCATE pipelineReports, scms, inventory_usages, inventory_packages")
+		_, err := DB.Exec(ctx, "TRUNCATE pipelineReports, scms, inventory_usages, inventory_packages, inventory_package_vulnerabilities, inventory_package_scans")
 		require.NoError(t, err)
 	}
 
@@ -1208,7 +1208,7 @@ func TestInventory(t *testing.T) {
 		// publication would.
 		id, err := InsertReport(ctx, older, Publisher{})
 		require.NoError(t, err)
-		_, err = DB.Exec(ctx, "TRUNCATE inventory_usages, inventory_packages")
+		_, err = DB.Exec(ctx, "TRUNCATE inventory_usages, inventory_packages, inventory_package_vulnerabilities, inventory_package_scans")
 		require.NoError(t, err)
 
 		newer, err := InsertReport(ctx, nginxReport("bump", "app", "1.27.3", "1.27.3"), Publisher{})
