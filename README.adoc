@@ -160,6 +160,26 @@ gc:
   interval: "24h"
   # batchSize is the maximum number of reports deleted by a single statement.
   batchSize: 5000
+vulnerability:
+  # interval is how long what a vulnerability database answered about a package version is
+  # trusted before asking it again, see "Vulnerabilities".
+  interval: "24h"
+  # batchSize is the number of package versions asked about in one request, at most 1000.
+  batchSize: 500
+  # exclude lists the purl prefixes of the packages never sent to a vulnerability database,
+  # such as private Go modules or an internal npm scope.
+  exclude:
+    - "pkg:golang/git.corp.example/"
+  scanners:
+    osv:
+      # enabled asks osv.dev about the package versions of the inventory. Every scanner
+      # is disabled by default.
+      enabled: false
+      # url is the osv.dev API.
+      url: "https://api.osv.dev"
+      # types lists the purl types asked about, such as [golang, npm, pypi]. Empty asks
+      # about every type osv.dev knows about. A type osv.dev does not know is refused.
+      types: []
 ```
 
 **Environment**
@@ -179,6 +199,12 @@ configuration file, so the file always wins.
 * **UDASH_GC_MAX_HISTORY_DAYS**: Days of reports to keep, `0` keeps everything
 * **UDASH_GC_INTERVAL**: Time between two garbage collections run by the server, such as `24h`
 * **UDASH_GC_BATCH_SIZE**: Maximum number of reports deleted by a single statement
+* **UDASH_VULNERABILITY_INTERVAL**: How long a vulnerability scan of a package version is trusted, such as `24h`
+* **UDASH_VULNERABILITY_BATCH_SIZE**: Number of package versions asked about in one request
+* **UDASH_VULNERABILITY_EXCLUDE**: Comma separated purl prefixes of the packages never sent to a vulnerability database
+* **UDASH_VULNERABILITY_OSV_ENABLED**: Set to `true` to ask osv.dev about the inventory
+* **UDASH_VULNERABILITY_OSV_URL**: The osv.dev API url
+* **UDASH_VULNERABILITY_OSV_TYPES**: Comma separated purl types asked about osv.dev, every type it knows about when unset
 
 ==== Data retention
 
@@ -204,6 +230,44 @@ udash gc --config config.yaml --max-history-days 90 --dry-run
 
 The frontend `MAX_HISTORY_DAYS` should not exceed `gc.maxHistoryDays`, or the date filter would
 offer a range with no report left in it.
+
+==== Vulnerabilities
+
+Udash can ask vulnerability databases which known advisories affect the package versions of the
+inventory. Every scanner is disabled by default. Only osv.dev is supported for now, enabled with
+`vulnerability.scanners.osv.enabled`. It covers the purl types osv.dev knows about, such as golang,
+npm, pypi, maven, cargo or composer, but not docker images, helm charts or GitHub repositories.
+
+osv.dev is a third-party service: the purl, without its qualifiers but `distro`, and the version of
+every package version of these types are sent to it. The packages of a registry of their own, whose purl carries a
+`repository_url` qualifier, are never sent. List the purl prefixes of other private packages, such as
+`pkg:golang/git.corp.example/` or `pkg:npm/@corp/`, in `vulnerability.exclude`: they are compared
+ignoring case. A version range a manifest holds, such as `^1.2.3`, is not a version a database knows,
+so it is never asked about.
+
+Once a scanner is enabled, the server asks about every package version it was never asked about
+every 15 minutes, and about every other one once per `vulnerability.interval`. A package version
+the database could not tell about, such as one it rejects, is asked about again after an hour.
+Every advisory is
+recorded along with its source, the database reporting it, so the same CVE reported by two
+databases is kept twice, once per source. Searching by id also matches the aliases, so a CVE finds
+the GHSA or GO advisory reporting it.
+
+When several Udash instances share a database, a postgres advisory lock ensures only one of them
+scans at a time. A single scan can also be run from the command line, where `--scanner` runs the
+named scanners even when the configuration does not enable them:
+
+```shell
+udash vulnerability scan --config config.yaml --scanner osv
+```
+
+`vulnerability.scanners.osv.types` narrows the purl types asked about, for example to keep a whole
+ecosystem away from osv.dev. At the start of each scan, a scanner forgets the advisories and scans of
+the package versions it is no longer asked about: their type left its `types`, or their purl got
+excluded. A package version covered again later is scanned as a new one. Disabling a scanner forgets
+nothing, so turning it off for a while keeps its data.
+
+The advisories no package version is linked to anymore are deleted by the garbage collector.
 
 ==== Permissions
 
