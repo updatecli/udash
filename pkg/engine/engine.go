@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -10,12 +11,15 @@ import (
 	"github.com/updatecli/udash/pkg/database"
 	"github.com/updatecli/udash/pkg/gc"
 	"github.com/updatecli/udash/pkg/server"
+	"github.com/updatecli/udash/pkg/vulnerability"
 )
 
 type Options struct {
 	Database database.Options
 	Server   server.Options
 	GC       gc.Options
+	// Vulnerability configures the scan of the inventory for known vulnerabilities.
+	Vulnerability vulnerability.Options
 }
 
 type Engine struct {
@@ -33,6 +37,12 @@ func (e *Engine) Start() error {
 		return fmt.Errorf("garbage collector options: %w", err)
 	}
 
+	if err := e.Options.Vulnerability.Init(); err != nil {
+		return fmt.Errorf("vulnerability options: %w", err)
+	}
+	// The inventory searches tell the status of each package version against them.
+	database.SetVulnerabilityCoverage(e.Options.Vulnerability.Coverage())
+
 	if err := database.Connect(ctx, e.Options.Database); err != nil {
 		return fmt.Errorf("connecting to database: %w", err)
 	}
@@ -45,6 +55,7 @@ func (e *Engine) Start() error {
 	}
 
 	go gc.Run(ctx, e.Options.GC)
+	go vulnerability.Run(ctx, e.Options.Vulnerability)
 
 	s := server.Server{
 		Options: e.Options.Server,
@@ -72,4 +83,40 @@ func (e *Engine) GarbageCollect(ctx context.Context, dryRun bool) (database.GCRe
 	}
 
 	return gc.RunOnce(ctx, e.Options.GC, dryRun)
+}
+
+// ErrNoScanner is returned when a vulnerability scan is requested without any scanner.
+var ErrNoScanner = errors.New("no vulnerability scanner enabled, enable one such as vulnerability.scanners.osv.enabled or name it with --scanner")
+
+// ScanVulnerabilities runs a single vulnerability scan, outside of the server. Naming
+// scanners only runs these, whether the configuration enables them or not.
+//
+// Like GarbageCollect, it never migrates the database.
+func (e *Engine) ScanVulnerabilities(ctx context.Context, scanners []string) (vulnerability.Result, error) {
+	o := e.Options.Vulnerability
+	if err := o.Init(); err != nil {
+		return nil, fmt.Errorf("vulnerability options: %w", err)
+	}
+
+	if len(scanners) > 0 {
+		// Only which scanners run changes: their settings, such as their purl types, are
+		// kept, so that this scan asks about what the server asks about.
+		o.DisableAll()
+		for _, name := range scanners {
+			if !o.Enable(name) {
+				return nil, fmt.Errorf("unknown vulnerability scanner %q, expected one of %v", name, vulnerability.ScannerNames)
+			}
+		}
+	}
+
+	enabled := o.EnabledScanners()
+	if len(enabled) == 0 {
+		return nil, ErrNoScanner
+	}
+
+	if err := database.Connect(ctx, e.Options.Database); err != nil {
+		return nil, fmt.Errorf("connecting to database: %w", err)
+	}
+
+	return vulnerability.RunOnce(ctx, o, enabled)
 }
