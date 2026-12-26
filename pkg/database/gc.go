@@ -43,12 +43,14 @@ type GCResult struct {
 	// InventoryUsages and InventoryPackages count the package inventory rows.
 	InventoryUsages   int64
 	InventoryPackages int64
+	// Vulnerabilities counts the advisories no package version is linked to anymore.
+	Vulnerabilities int64
 }
 
 func (r GCResult) String() string {
 	return fmt.Sprintf(
-		"%d reports, %d scms, %d labels, %d config sources, %d config conditions, %d config targets, %d action acknowledgements, %d inventory usages, %d inventory packages",
-		r.Reports, r.SCMs, r.Labels, r.ConfigSources, r.ConfigConditions, r.ConfigTargets, r.ActionAcks, r.InventoryUsages, r.InventoryPackages,
+		"%d reports, %d scms, %d labels, %d config sources, %d config conditions, %d config targets, %d action acknowledgements, %d inventory usages, %d inventory packages, %d vulnerabilities",
+		r.Reports, r.SCMs, r.Labels, r.ConfigSources, r.ConfigConditions, r.ConfigTargets, r.ActionAcks, r.InventoryUsages, r.InventoryPackages, r.Vulnerabilities,
 	)
 }
 
@@ -121,6 +123,28 @@ var gcTables = []gcTable{
 	)
 )`,
 		result: func(r *GCResult) *int64 { return &r.InventoryPackages },
+	},
+	{
+		// An advisory goes once no package version is linked to it anymore, the links
+		// going along with their package versions. It is read as the package collection
+		// leaves them, so that a dry run counts what a run deletes. The age condition
+		// leaves alone an advisory a scan records right before linking it.
+		name: "vulnerabilities",
+		stale: `t.updated_at < $1 AND NOT EXISTS (
+	SELECT 1 FROM inventory_package_vulnerabilities l
+	INNER JOIN inventory_packages p ON p.id = l.package_id
+	WHERE l.source = t.source AND l.vulnerability_id = t.id AND (
+		p.skipped
+		OR p.last_pipeline_report_at >= $1
+		OR EXISTS (
+			SELECT 1 FROM inventory_usages u WHERE u.package_id = p.id AND (
+				u.last_pipeline_report_at >= $1
+				OR EXISTS (SELECT 1 FROM pipelineReports r WHERE r.id = u.last_report_id AND r.updated_at >= $1)
+			)
+		)
+	)
+)`,
+		result: func(r *GCResult) *int64 { return &r.Vulnerabilities },
 	},
 	{
 		name:   "scms",
@@ -214,22 +238,29 @@ func GarbageCollect(ctx context.Context, params GCParams) (GCResult, error) {
 
 // lockGC takes the garbage collection lock, and returns the function releasing it.
 func lockGC(ctx context.Context, conn *pgxpool.Conn) (func(), error) {
+	return tryAdvisoryLock(ctx, conn, gcAdvisoryLockKey, "garbage collection", ErrGCLocked)
+}
+
+// tryAdvisoryLock takes the postgres advisory lock key on conn without waiting, and
+// returns the function releasing it. It returns lockedErr when another session holds it.
+// what names the lock in the errors.
+func tryAdvisoryLock(ctx context.Context, conn *pgxpool.Conn, key int64, what string, lockedErr error) (func(), error) {
 	locked := false
-	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", gcAdvisoryLockKey).Scan(&locked); err != nil {
-		return nil, fmt.Errorf("acquiring the garbage collection lock: %w", err)
+	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", key).Scan(&locked); err != nil {
+		return nil, fmt.Errorf("acquiring the %s lock: %w", what, err)
 	}
 
 	if !locked {
-		return nil, ErrGCLocked
+		return nil, lockedErr
 	}
 
 	return func() {
 		// The connection goes back to the pool, still holding the lock if it could not
 		// be released. Closing it is what guarantees the lock is gone.
-		if _, err := conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", gcAdvisoryLockKey); err != nil {
-			logrus.Errorf("releasing the garbage collection lock: %s", err)
+		if _, err := conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", key); err != nil {
+			logrus.Errorf("releasing the %s lock: %s", what, err)
 			if err := conn.Conn().Close(context.Background()); err != nil {
-				logrus.Errorf("closing the garbage collection connection: %s", err)
+				logrus.Errorf("closing the %s connection: %s", what, err)
 			}
 		}
 	}, nil

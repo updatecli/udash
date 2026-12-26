@@ -33,6 +33,22 @@ type InventoryPackage struct {
 	UsageCount int `json:"usage_count"`
 	// SCMCount counts the distinct scms using the package version, it is only set by searches.
 	SCMCount int `json:"scm_count"`
+	// Vulnerability is the status of the package version against the enabled vulnerability
+	// databases. It is only set by searches, and only when one is enabled.
+	Vulnerability *InventoryVulnerabilityStatus `json:"vulnerability,omitempty"`
+}
+
+// InventoryVulnerabilityStatus is what the enabled vulnerability databases tell about a
+// package version.
+type InventoryVulnerabilityStatus struct {
+	// State is "affected", "clear" when a database knows no advisory, "pending" when none
+	// was asked yet, "failed" when the ones asked could not tell, or "unsupported" when
+	// none is asked about the version.
+	State string `json:"state"`
+	// Count counts the advisories affecting the version.
+	Count int `json:"count,omitempty"`
+	// Severity is the severity of the most severe of them.
+	Severity string `json:"severity,omitempty"`
 }
 
 // InventoryUsage is a pipeline, and the scm of this pipeline, handling a package version.

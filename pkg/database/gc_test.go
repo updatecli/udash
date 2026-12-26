@@ -113,7 +113,7 @@ func TestGarbageCollect(t *testing.T) {
 	seed := func(t *testing.T, oldReports int) gcSeed {
 		t.Helper()
 		_, err := DB.Exec(ctx,
-			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets, inventory_usages, inventory_packages")
+			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets, inventory_usages, inventory_packages, inventory_package_vulnerabilities, inventory_package_scans")
 		require.NoError(t, err)
 
 		s := gcSeed{deleted: map[string][]string{}, kept: map[string][]string{}}
@@ -259,10 +259,10 @@ func TestGarbageCollect(t *testing.T) {
 
 	t.Run("deletes the inventory rows no report found since the retention", func(t *testing.T) {
 		_, err := DB.Exec(ctx,
-			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets, inventory_usages, inventory_packages")
+			"TRUNCATE pipelineReports, scms, labels, config_sources, config_conditions, config_targets, inventory_usages, inventory_packages, inventory_package_vulnerabilities, inventory_package_scans")
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_, err := DB.Exec(ctx, "TRUNCATE inventory_usages, inventory_packages")
+			_, err := DB.Exec(ctx, "TRUNCATE inventory_usages, inventory_packages, inventory_package_vulnerabilities, inventory_package_scans")
 			require.NoError(t, err)
 		})
 

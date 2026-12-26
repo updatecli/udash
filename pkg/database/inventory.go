@@ -873,6 +873,14 @@ func SearchInventoryPackages(ctx context.Context, params SearchInventoryPackages
 		return nil, 0, fmt.Errorf("reading results: %w", err)
 	}
 
+	page := make([]*model.InventoryPackage, 0, len(packages))
+	for i := range packages {
+		page = append(page, &packages[i])
+	}
+	if err := attachVulnerabilityStatus(ctx, page); err != nil {
+		return nil, 0, err
+	}
+
 	return packages, totalCount, nil
 }
 
@@ -1486,6 +1494,10 @@ func SearchInventorySCMPackages(ctx context.Context, params SearchInventorySCMPa
 		return nil, 0, err
 	}
 
+	if err := attachVulnerabilityStatus(ctx, scmPackageVersions(entries)); err != nil {
+		return nil, 0, err
+	}
+
 	return entries, totalCount, nil
 }
 
@@ -1704,7 +1716,35 @@ func SearchInventoryPurls(ctx context.Context, params SearchInventoryPurlsParams
 		return nil, 0, err
 	}
 
+	versions := []*model.InventoryPackage{}
+	for i := range purls {
+		for j := range purls[i].InUse {
+			versions = append(versions, &purls[i].InUse[j].InventoryPackage)
+		}
+		for j := range purls[i].Available {
+			versions = append(versions, &purls[i].Available[j].InventoryPackage)
+		}
+		versions = append(versions, scmPackageVersions(purls[i].SCMPackages)...)
+	}
+	if err := attachVulnerabilityStatus(ctx, versions); err != nil {
+		return nil, 0, err
+	}
+
 	return purls, totalCount, nil
+}
+
+// scmPackageVersions returns the versions of the scm packages, to fill in place.
+func scmPackageVersions(entries []model.InventorySCMPackage) []*model.InventoryPackage {
+	versions := []*model.InventoryPackage{}
+	for i := range entries {
+		for j := range entries[i].InUse {
+			versions = append(versions, &entries[i].InUse[j])
+		}
+		for j := range entries[i].Available {
+			versions = append(versions, &entries[i].Available[j])
+		}
+	}
+	return versions
 }
 
 // readInventoryPurlSCMs fills the first scms of each package of a page, by repository.
