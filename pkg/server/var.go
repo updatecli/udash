@@ -59,6 +59,8 @@ const (
 	ErrReportNotFound = "report not found"
 	// ErrPackageNotFound is returned when the requested inventory package does not exist.
 	ErrPackageNotFound = "package not found"
+	// ErrVulnerabilityNotFound is returned when no recorded advisory has the requested id or alias.
+	ErrVulnerabilityNotFound = "vulnerability not found"
 
 	// ErrUnauthenticated is returned when a request carries no usable credential.
 	ErrUnauthenticated = "authentication required"
