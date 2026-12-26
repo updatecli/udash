@@ -372,6 +372,53 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/v1beta1/inventory/packages/{id}/vulnerabilities": {
+            "get": {
+                "description": "List the advisories the vulnerability databases report against a package version, the most severe first, and when each database was last asked about it",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List the vulnerabilities of an inventory package",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Package ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.ListPackageVulnerabilitiesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1beta1/inventory/purls/search": {
             "post": {
                 "description": "Search the packages, versions aside, ordered by purl. Each lists its first scms with the versions found in use there next to the versions found available, and a summary of every matching scm: how many there are, how many are behind, and how many find each version.",
@@ -1712,6 +1759,165 @@ const docTemplate = `{
                 ]
             }
         },
+        "/api/v1beta1/vulnerabilities/search": {
+            "post": {
+                "description": "Search the advisories the vulnerability databases report against the package versions of the inventory, the most severe first. An advisory known to several databases is listed once per database.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Vulnerabilities"
+                ],
+                "summary": "Search vulnerabilities",
+                "parameters": [
+                    {
+                        "description": "Vulnerability filters",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchVulnerabilitiesRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.SearchVulnerabilitiesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1beta1/vulnerabilities/{id}": {
+            "get": {
+                "description": "Get an advisory by id or alias, such as a CVE, as each vulnerability database reports it, with the package versions of the inventory it affects. The query parameters narrow those package versions as the same filters of a search do, so the package count matches the search's.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Vulnerabilities"
+                ],
+                "summary": "Get a vulnerability",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Advisory id or alias, such as CVE-2024-45338 or GHSA-w32m-9786-jp63",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the versions of that package, such as pkg:golang/golang.org/x/net",
+                        "name": "purl",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only list the packages of these purl types, such as npm",
+                        "name": "type",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the packages whose name contains it, case ignored",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list that version of the package",
+                        "name": "version",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only list the package versions used by these scms, none for the pipelines running without scm",
+                        "name": "scmid",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Only list the package versions used in a branch of these repository urls",
+                        "name": "repository",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the package versions the advisory was first reported against at or after that time, such as 2026-12-26 09:00:00+01:00",
+                        "name": "detected_after",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the package versions the advisory was first reported against before that time",
+                        "name": "detected_before",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Only list the package versions some pipeline handles in that role, in_use or available",
+                        "name": "role",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/server.GetVulnerabilityResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/server.DefaultResponseModel"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1beta1/whoami": {
             "get": {
                 "description": "Return the identity, permission and token scopes behind the credential used. Updatecli calls it to validate a token at login time.",
@@ -2134,6 +2340,14 @@ const docTemplate = `{
                 "version": {
                     "description": "Version is the normalised version: a leading \"v\" in front of a digit is dropped.",
                     "type": "string"
+                },
+                "vulnerability": {
+                    "description": "Vulnerability is the status of the package version against the enabled vulnerability\ndatabases. It is only set by searches, and only when one is enabled.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryVulnerabilityStatus"
+                        }
+                    ]
                 }
             }
         },
@@ -2366,6 +2580,31 @@ const docTemplate = `{
                 "version": {
                     "description": "Version is the normalised version: a leading \"v\" in front of a digit is dropped.",
                     "type": "string"
+                },
+                "vulnerability": {
+                    "description": "Vulnerability is the status of the package version against the enabled vulnerability\ndatabases. It is only set by searches, and only when one is enabled.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryVulnerabilityStatus"
+                        }
+                    ]
+                }
+            }
+        },
+        "model.InventoryVulnerabilityStatus": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count counts the advisories affecting the version.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is the severity of the most severe of them.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is \"affected\", \"clear\" when a database knows no advisory, \"pending\" when none\nwas asked yet, \"failed\" when the ones asked could not tell, or \"unsupported\" when\nnone is asked about the version.",
+                    "type": "string"
                 }
             }
         },
@@ -2395,6 +2634,120 @@ const docTemplate = `{
                 "value": {
                     "description": "Value is the value associated with the label",
                     "type": "string"
+                }
+            }
+        },
+        "model.PackageVulnerability": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "description": "Affected lists the packages the advisory covers, as the source reports them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityAffected"
+                    }
+                },
+                "aliases": {
+                    "description": "Aliases lists the identifiers of the same advisory elsewhere, such as its CVE.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt is when udash recorded the advisory first.",
+                    "type": "string"
+                },
+                "cvss_score": {
+                    "description": "CVSSScore is the CVSS base score, unset when the source gives no CVSS vector.",
+                    "type": "number"
+                },
+                "cvss_vector": {
+                    "description": "CVSSVector is the CVSS vector the score is computed from.",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "Details describes the advisory, in markdown.",
+                    "type": "string"
+                },
+                "detected_at": {
+                    "description": "DetectedAt is when the source reported the advisory against the version first.",
+                    "type": "string"
+                },
+                "first_detected_at": {
+                    "description": "FirstDetectedAt is when udash first linked the advisory to one of the package\nversions counted by PackageCount. It is only set by searches.",
+                    "type": "string"
+                },
+                "fixed_versions": {
+                    "description": "FixedVersions lists the versions of the package fixing the advisory.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.",
+                    "type": "string"
+                },
+                "modified_at": {
+                    "description": "ModifiedAt is when the source last changed the advisory.",
+                    "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount counts the package versions of the inventory the advisory affects,\nit is only set by searches.",
+                    "type": "integer"
+                },
+                "published_at": {
+                    "description": "PublishedAt is when the source published the advisory.",
+                    "type": "string"
+                },
+                "purl_count": {
+                    "type": "integer"
+                },
+                "purls": {
+                    "description": "Purls names, in order, the first versionless purls of the package versions counted\nby PackageCount, and PurlCount counts them all. They are only set by searches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References lists links about the advisory.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityReference"
+                    }
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms using the package versions counted by PackageCount, and\nWithoutSCM tells whether some pipeline uses them without any scm. Only the usages\nmatching the search count. They are only set by searches.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low or unknown.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database the advisory comes from, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "source_url": {
+                    "description": "SourceURL is the page of the advisory at its source.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is a one line description of the advisory.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when udash last updated the advisory.",
+                    "type": "string"
+                },
+                "withdrawn_at": {
+                    "description": "WithdrawnAt is when the source withdrew the advisory, unset when it stands.",
+                    "type": "string"
+                },
+                "without_scm": {
+                    "type": "boolean"
                 }
             }
         },
@@ -2495,6 +2848,350 @@ const docTemplate = `{
                 "url": {
                     "description": "URL is the Git repository URL",
                     "type": "string"
+                }
+            }
+        },
+        "model.Vulnerability": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "description": "Affected lists the packages the advisory covers, as the source reports them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityAffected"
+                    }
+                },
+                "aliases": {
+                    "description": "Aliases lists the identifiers of the same advisory elsewhere, such as its CVE.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt is when udash recorded the advisory first.",
+                    "type": "string"
+                },
+                "cvss_score": {
+                    "description": "CVSSScore is the CVSS base score, unset when the source gives no CVSS vector.",
+                    "type": "number"
+                },
+                "cvss_vector": {
+                    "description": "CVSSVector is the CVSS vector the score is computed from.",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "Details describes the advisory, in markdown.",
+                    "type": "string"
+                },
+                "first_detected_at": {
+                    "description": "FirstDetectedAt is when udash first linked the advisory to one of the package\nversions counted by PackageCount. It is only set by searches.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.",
+                    "type": "string"
+                },
+                "modified_at": {
+                    "description": "ModifiedAt is when the source last changed the advisory.",
+                    "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount counts the package versions of the inventory the advisory affects,\nit is only set by searches.",
+                    "type": "integer"
+                },
+                "published_at": {
+                    "description": "PublishedAt is when the source published the advisory.",
+                    "type": "string"
+                },
+                "purl_count": {
+                    "type": "integer"
+                },
+                "purls": {
+                    "description": "Purls names, in order, the first versionless purls of the package versions counted\nby PackageCount, and PurlCount counts them all. They are only set by searches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References lists links about the advisory.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityReference"
+                    }
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms using the package versions counted by PackageCount, and\nWithoutSCM tells whether some pipeline uses them without any scm. Only the usages\nmatching the search count. They are only set by searches.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low or unknown.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database the advisory comes from, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "source_url": {
+                    "description": "SourceURL is the page of the advisory at its source.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is a one line description of the advisory.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when udash last updated the advisory.",
+                    "type": "string"
+                },
+                "withdrawn_at": {
+                    "description": "WithdrawnAt is when the source withdrew the advisory, unset when it stands.",
+                    "type": "string"
+                },
+                "without_scm": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.VulnerabilityAffected": {
+            "type": "object",
+            "properties": {
+                "ecosystem": {
+                    "description": "Ecosystem and Name identify the package in the source.",
+                    "type": "string"
+                },
+                "fixed": {
+                    "description": "Fixed lists the versions fixing the advisory.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "last_affected": {
+                    "description": "LastAffected lists the last versions affected, for the ranges with no fix.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the versionless package URL of the package, when the source gives one.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.VulnerabilityDetail": {
+            "type": "object",
+            "properties": {
+                "affected": {
+                    "description": "Affected lists the packages the advisory covers, as the source reports them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityAffected"
+                    }
+                },
+                "aliases": {
+                    "description": "Aliases lists the identifiers of the same advisory elsewhere, such as its CVE.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "description": "CreatedAt is when udash recorded the advisory first.",
+                    "type": "string"
+                },
+                "cvss_score": {
+                    "description": "CVSSScore is the CVSS base score, unset when the source gives no CVSS vector.",
+                    "type": "number"
+                },
+                "cvss_vector": {
+                    "description": "CVSSVector is the CVSS vector the score is computed from.",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "Details describes the advisory, in markdown.",
+                    "type": "string"
+                },
+                "first_detected_at": {
+                    "description": "FirstDetectedAt is when udash first linked the advisory to one of the package\nversions counted by PackageCount. It is only set by searches.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID is the identifier the source gives the advisory, such as GHSA-xxxx-xxxx-xxxx.",
+                    "type": "string"
+                },
+                "modified_at": {
+                    "description": "ModifiedAt is when the source last changed the advisory.",
+                    "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount counts the package versions of the inventory the advisory affects,\nit is only set by searches.",
+                    "type": "integer"
+                },
+                "packages": {
+                    "description": "Packages lists the affected package versions.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerablePackage"
+                    }
+                },
+                "published_at": {
+                    "description": "PublishedAt is when the source published the advisory.",
+                    "type": "string"
+                },
+                "purl_count": {
+                    "type": "integer"
+                },
+                "purls": {
+                    "description": "Purls names, in order, the first versionless purls of the package versions counted\nby PackageCount, and PurlCount counts them all. They are only set by searches.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References lists links about the advisory.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityReference"
+                    }
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the scms using the package versions counted by PackageCount, and\nWithoutSCM tells whether some pipeline uses them without any scm. Only the usages\nmatching the search count. They are only set by searches.",
+                    "type": "integer"
+                },
+                "severity": {
+                    "description": "Severity is one of critical, high, medium, low or unknown.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database the advisory comes from, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "source_url": {
+                    "description": "SourceURL is the page of the advisory at its source.",
+                    "type": "string"
+                },
+                "summary": {
+                    "description": "Summary is a one line description of the advisory.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when udash last updated the advisory.",
+                    "type": "string"
+                },
+                "withdrawn_at": {
+                    "description": "WithdrawnAt is when the source withdrew the advisory, unset when it stands.",
+                    "type": "string"
+                },
+                "without_scm": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "model.VulnerabilityReference": {
+            "type": "object",
+            "properties": {
+                "type": {
+                    "description": "Type tells what the link is, such as ADVISORY, FIX or REPORT.",
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.VulnerabilityScan": {
+            "type": "object",
+            "properties": {
+                "error": {
+                    "description": "Error is why the source could not tell about the package version, empty on success.",
+                    "type": "string"
+                },
+                "source": {
+                    "description": "Source names the vulnerability database.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the source was last asked.",
+                    "type": "string"
+                }
+            }
+        },
+        "model.VulnerablePackage": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "description": "CreatedAt is when a report found the package version for the first time.",
+                    "type": "string"
+                },
+                "detected_at": {
+                    "description": "DetectedAt is when the source reported the advisory against the version first.",
+                    "type": "string"
+                },
+                "fixed_versions": {
+                    "description": "FixedVersions lists the versions of the package fixing the advisory.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "id": {
+                    "description": "ID is the unique identifier of the package version.",
+                    "type": "string"
+                },
+                "last_pipeline_report_at": {
+                    "description": "LastPipelineReportAt is the creation date of the last report which found it.",
+                    "type": "string"
+                },
+                "purl": {
+                    "description": "Purl is the canonical, versionless package URL, such as pkg:docker/library/nginx.",
+                    "type": "string"
+                },
+                "scm_count": {
+                    "description": "SCMCount counts the distinct scms using the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "description": "Skipped tells whether the package version is marked as not to be used.",
+                    "type": "boolean"
+                },
+                "skipped_at": {
+                    "description": "SkippedAt is when the package version was marked as skipped.",
+                    "type": "string"
+                },
+                "skipped_by": {
+                    "description": "SkippedBy is who marked the package version as skipped.",
+                    "type": "string"
+                },
+                "skipped_reason": {
+                    "description": "SkippedReason explains why the package version is skipped.",
+                    "type": "string"
+                },
+                "updated_at": {
+                    "description": "UpdatedAt is when the row last changed.",
+                    "type": "string"
+                },
+                "usage_count": {
+                    "description": "UsageCount counts the usages of the package version, it is only set by searches.",
+                    "type": "integer"
+                },
+                "version": {
+                    "description": "Version is the normalised version: a leading \"v\" in front of a digit is dropped.",
+                    "type": "string"
+                },
+                "vulnerability": {
+                    "description": "Vulnerability is the status of the package version against the enabled vulnerability\ndatabases. It is only set by searches, and only when one is enabled.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/model.InventoryVulnerabilityStatus"
+                        }
+                    ]
                 }
             }
         },
@@ -3080,6 +3777,18 @@ const docTemplate = `{
                 }
             }
         },
+        "server.GetVulnerabilityResponse": {
+            "type": "object",
+            "properties": {
+                "vulnerabilities": {
+                    "description": "Vulnerabilities lists the advisory as each vulnerability database reports it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityDetail"
+                    }
+                }
+            }
+        },
         "server.ListInventoryPackagesResponse": {
             "type": "object",
             "properties": {
@@ -3121,6 +3830,25 @@ const docTemplate = `{
                 "total_count": {
                     "description": "TotalCount is the total number of labels matching the query.",
                     "type": "integer"
+                }
+            }
+        },
+        "server.ListPackageVulnerabilitiesResponse": {
+            "type": "object",
+            "properties": {
+                "scans": {
+                    "description": "Scans tells when each vulnerability database was last asked about the package version.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.VulnerabilityScan"
+                    }
+                },
+                "vulnerabilities": {
+                    "description": "Vulnerabilities lists the advisories, the most severe first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.PackageVulnerability"
+                    }
                 }
             }
         },
@@ -3687,6 +4415,99 @@ const docTemplate = `{
                 "version": {
                     "description": "Version narrows purl down to the pipelines using that version of the package.",
                     "type": "string"
+                }
+            }
+        },
+        "server.SearchVulnerabilitiesRequest": {
+            "type": "object",
+            "properties": {
+                "detected_after": {
+                    "description": "DetectedAfter only keeps the advisories first reported against a package version at\nor after that time, such as \"2026-12-26 09:00:00+01:00\".",
+                    "type": "string"
+                },
+                "detected_before": {
+                    "description": "DetectedBefore only keeps the advisories first reported against a package version\nbefore that time.",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "ID only keeps the advisories with that id or alias, such as \"CVE-2024-45338\".",
+                    "type": "string"
+                },
+                "limit": {
+                    "description": "Limit is the maximum number of results to return, unset returns them all.",
+                    "type": "integer"
+                },
+                "name": {
+                    "description": "Name only keeps the advisories affecting a package whose name contains it, case\nignored, such as \"nginx\" for pkg:docker/library/nginx. The purl type and qualifiers\nare not part of the name.",
+                    "type": "string"
+                },
+                "page": {
+                    "description": "Page is the page number for pagination, starting at 1.",
+                    "type": "integer"
+                },
+                "purl": {
+                    "description": "Purl only keeps the advisories affecting a version of that package, such as\n\"pkg:golang/golang.org/x/net\".",
+                    "type": "string"
+                },
+                "repositories": {
+                    "description": "Repositories keeps every branch of these repository urls, alongside scmid and scmids.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "role": {
+                    "description": "Role only keeps the advisories affecting a package version some pipeline handles in\nthat role: in_use, a version a repository runs, or available, a version a source\nfound, such as the latest release. Unset keeps both.",
+                    "type": "string"
+                },
+                "scmid": {
+                    "description": "ScmID only keeps the advisories affecting a package version used by that scm.",
+                    "type": "string"
+                },
+                "scmids": {
+                    "description": "ScmIDs adds more scms to scmid. \"none\" adds the pipelines running without scm.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "severities": {
+                    "description": "Severities only keeps these severities: critical, high, medium, low or unknown.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "description": "Source only keeps what that vulnerability database reports, such as \"osv.dev\".",
+                    "type": "string"
+                },
+                "types": {
+                    "description": "Types only keeps the advisories affecting a package of these purl types, such as \"npm\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "version": {
+                    "description": "Version only keeps the advisories affecting that version. A leading \"v\" in front of\na digit is ignored.",
+                    "type": "string"
+                }
+            }
+        },
+        "server.SearchVulnerabilitiesResponse": {
+            "type": "object",
+            "properties": {
+                "total_count": {
+                    "description": "TotalCount counts the advisories matching the request, across every page.",
+                    "type": "integer"
+                },
+                "vulnerabilities": {
+                    "description": "Vulnerabilities lists the advisories of the requested page, the most severe first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.Vulnerability"
+                    }
                 }
             }
         },

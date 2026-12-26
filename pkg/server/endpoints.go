@@ -162,6 +162,12 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 	inventory.POST("/scms/search", with(read, SearchInventorySCMPackages)...)
 	inventory.GET("/types", with(read, ListInventoryTypes)...)
 	inventory.POST("/purls/search", with(read, SearchInventoryPurls)...)
+	inventory.GET("/packages/:id/vulnerabilities", with(read, ListPackageVulnerabilities)...)
+
+	vulnerabilities := api.Group("/vulnerabilities")
+
+	vulnerabilities.POST("/search", with(read, SearchVulnerabilities)...)
+	vulnerabilities.GET("/:id", with(read, GetVulnerability)...)
 
 	// Skipping a package version takes the permission it takes to acknowledge or
 	// snooze a pull request: anyone who may triage the actions may triage versions.
