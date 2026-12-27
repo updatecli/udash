@@ -70,9 +70,10 @@ const (
 	// ErrInsufficientScope is returned when the token used is not allowed to perform
 	// the requested action, even though the identity behind it would be.
 	ErrInsufficientScope = "token is not allowed to perform this action"
-	// ErrTokenCannotMintToken is returned when an API token is used to create another
-	// one, which must require an identity provider login.
-	ErrTokenCannotMintToken = "creating a token requires signing in, it cannot be done with a token"
+	// ErrSignInRequired is returned when an API token is used for an action which
+	// requires an identity provider login, such as creating a token or revoking
+	// another identity's.
+	ErrSignInRequired = "this action requires signing in, it cannot be done with an API token"
 	// ErrTokenNotFound is returned when the requested API token does not exist, or
 	// belongs to somebody else.
 	ErrTokenNotFound = "token not found"
