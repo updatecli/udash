@@ -213,10 +213,12 @@ configuration file, so the file always wins.
 
 ==== Upgrading
 
-**Visibility.** Earlier versions defaulted `server.auth.visibility` to `public`. An instance which
-never set it now requires authentication for every read. One which sets `public` explicitly, as an
-earlier version of the example above did, keeps its reads open, and those now include the
-inventory and its vulnerabilities. Check the effective setting before upgrading, in the
+**Visibility.** Earlier versions defaulted `server.auth.visibility` to `public`. The new default
+only matters when authentication is enabled: an instance with authentication which never set
+visibility now requires it for every read. With authentication disabled, every API route stays open
+whatever visibility says. An instance which sets `public` explicitly, as an earlier version of the
+example above did, keeps its reads open, and those now include the inventory and its
+vulnerabilities. Check the effective setting before upgrading, in the
 configuration file and, for the Helm chart, in `auth.visibility`.
 
 **Database schema.** The server migrates the schema at startup, and the inventory and
@@ -225,12 +227,16 @@ vulnerabilities add migrations an older version does not know. Plan for it:
 * Stop every older instance before starting the new one, rather than rolling instances one at a
   time. An older instance still running keeps accepting report deletions under its older rules,
   and its deletion leaves behind the inventory usages of the deleted report.
+* Stop or upgrade every scheduled `udash gc` job too. An older one still pointing at the database
+  deletes reports without their inventory usages, which then outlive them.
 * An older version refuses to start on a database the new one migrated. Setting
   `migrationdisabled: true` lets it start, but it does not maintain the inventory, which then goes
   stale. Running the down migrations drops the inventory, the skip marks and the vulnerability
   results.
-* To roll back without losing that state, take a database backup before upgrading and restore it.
-  Reports published after the backup are lost.
+* To roll back, take a database backup before upgrading and restore it. The backup predates the
+  inventory, so restoring it loses the inventory, the skip marks and the vulnerability results, along
+  with every report published after the upgrade. Keep a separate backup of the upgraded database if
+  that state may be needed later.
 
 ==== Data retention
 
@@ -312,7 +318,9 @@ Permissions come from the identity provider roles, mapped by `server.auth.roles.
 
 Token scopes are chosen when a token is created and can never exceed what its creator is
 allowed to do: `reports:read` and `reports:write`. There is deliberately no scope for
-managing tokens, so a token can never mint another one.
+managing tokens, so a token can never mint another one. Acknowledging an action or skipping a
+package version changes what everybody sees: signed in, it takes the `viewer` permission, while a
+token also needs `reports:write`.
 
 ==== API tokens
 
