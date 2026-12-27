@@ -40,7 +40,8 @@ func (e *Engine) Start() error {
 	if err := e.Options.Vulnerability.Init(); err != nil {
 		return fmt.Errorf("vulnerability options: %w", err)
 	}
-	// The inventory searches tell the status of each package version against them.
+	// The inventory searches report the status of each package version against the
+	// enabled scanners.
 	database.SetVulnerabilityCoverage(e.Options.Vulnerability.Coverage())
 
 	if err := database.Connect(ctx, e.Options.Database); err != nil {
@@ -88,8 +89,8 @@ func (e *Engine) GarbageCollect(ctx context.Context, dryRun bool) (database.GCRe
 // ErrNoScanner is returned when a vulnerability scan is requested without any scanner.
 var ErrNoScanner = errors.New("no vulnerability scanner enabled, enable one such as vulnerability.scanners.osv.enabled or name it with --scanner")
 
-// ScanVulnerabilities runs a single vulnerability scan, outside of the server. Naming
-// scanners only runs these, whether the configuration enables them or not.
+// ScanVulnerabilities runs a single vulnerability scan, outside of the server. When
+// scanners are named, only those run, whether the configuration enables them or not.
 //
 // Like GarbageCollect, it never migrates the database.
 func (e *Engine) ScanVulnerabilities(ctx context.Context, scanners []string) (vulnerability.Result, error) {
@@ -99,8 +100,8 @@ func (e *Engine) ScanVulnerabilities(ctx context.Context, scanners []string) (vu
 	}
 
 	if len(scanners) > 0 {
-		// Only which scanners run changes: their settings, such as their purl types, are
-		// kept, so that this scan asks about what the server asks about.
+		// Only the set of scanners that run changes. Their settings, such as their purl
+		// types, are kept, so that this scan asks about what the server asks about.
 		o.DisableAll()
 		for _, name := range scanners {
 			if !o.Enable(name) {
