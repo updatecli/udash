@@ -14,8 +14,10 @@ const (
 	VisibilityPublic string = "public"
 	// VisibilityPrivate indicates a private API
 	VisibilityPrivate string = "private"
-	// visibilityDefault indicate Default visibility
-	VisibilityDefault = VisibilityPublic
+	// VisibilityDefault is the visibility of an instance which does not set one. It
+	// is private, so turning authentication on never leaves the inventory and its
+	// vulnerabilities readable by anonymous visitors unless that is asked for.
+	VisibilityDefault = VisibilityPrivate
 	// ModeZitadel indicates Zitadel authentication, validating tokens by introspection
 	ModeZitadel = "zitadel"
 	// ModeOIDC indicates generic OpenID Connect authentication, validating JWT
@@ -52,7 +54,7 @@ type AuthOptions struct {
 	Roles RolesOptions
 	// Visibility defines the visibility of the API
 	// Accepted values are: "public", "private"
-	// Default to "public"
+	// Default to "private"
 	Visibility string
 }
 
