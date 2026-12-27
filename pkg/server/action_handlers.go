@@ -78,6 +78,10 @@ func SearchOpenActions(c *gin.Context) {
 		return
 	}
 
+	if !checkPageLimit(c, &queryParams.Limit) {
+		return
+	}
+
 	if err := validateTimeRangeParams(queryParams.StartTime, queryParams.EndTime); err != nil {
 		c.JSON(http.StatusBadRequest, DefaultResponseModel{
 			Err: err.Error(),

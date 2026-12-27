@@ -34,7 +34,7 @@ type ListLabelKeyOnlyResponse struct {
 // @Param key query string false "Filter by label key"
 // @Param value query string false "Filter by label value"
 // @Param keyonly query string false "Return only unique label keys (true/false)"
-// @Param limit query string false "Limit the number of labels returned, default is 100"
+// @Param limit query string false "Limit the number of labels returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Param start_time query string false "Start time for filtering labels (RFC3339 format)"
 // @Param end_time query string false "End time for filtering labels (RFC3339 format)"
@@ -154,6 +154,10 @@ func SearchLabels(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DefaultResponseModel{
 			Err: err.Error(),
 		})
+		return
+	}
+
+	if !checkPageLimit(c, &queryParams.Limit) {
 		return
 	}
 

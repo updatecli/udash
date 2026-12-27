@@ -46,7 +46,7 @@ type ConfigKindResponse struct {
 // @Param id query string false "ID of the configuration source"
 // @Param kind query string false "Kind of the configuration source"
 // @Param config query string false "Configuration of the source"
-// @Param limit query string false "Limit the number of reports returned, default is 100"
+// @Param limit query string false "Limit the number of reports returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Success 200 {object} SourceConfigResponse
 // @Failure 500 {object} DefaultResponseModel
@@ -105,6 +105,10 @@ func SearchConfigSources(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DefaultResponseModel{
 			Err: err.Error(),
 		})
+		return
+	}
+
+	if !checkPageLimit(c, &queryConfig.Limit) {
 		return
 	}
 
@@ -179,7 +183,7 @@ func DeleteConfigSource(c *gin.Context) {
 // @Param id query string false "ID of the configuration condition"
 // @Param kind query string false "Kind of the configuration condition"
 // @Param config query string false "Configuration of the condition"
-// @Param limit query string false "Limit the number of reports returned, default is 100"
+// @Param limit query string false "Limit the number of reports returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Success 200 {object} ConditionConfigResponse
 // @Failure 500 {object} DefaultResponseModel
@@ -244,6 +248,10 @@ func SearchConfigConditions(c *gin.Context) {
 		return
 	}
 
+	if !checkPageLimit(c, &queryConfig.Limit) {
+		return
+	}
+
 	configs, totalCount, err := database.GetConditionConfigs(c, queryConfig.Kind, queryConfig.ID, string(queryConfig.Config), queryConfig.Limit, queryConfig.Page)
 	if err != nil {
 		logrus.Errorf("searching for config condition: %s", err)
@@ -278,7 +286,7 @@ func DeleteConfigCondition(c *gin.Context) {
 // @Param id query string false "ID of the configuration target"
 // @Param kind query string false "Kind of the configuration target"
 // @Param config query string false "Configuration of the target"
-// @Param limit query string false "Limit the number of reports returned, default is 100"
+// @Param limit query string false "Limit the number of reports returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Success 200 {object} TargetConfigResponse
 // @Failure 500 {object} DefaultResponseModel
@@ -335,6 +343,10 @@ func SearchConfigTargets(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DefaultResponseModel{
 			Err: err.Error(),
 		})
+		return
+	}
+
+	if !checkPageLimit(c, &queryConfig.Limit) {
 		return
 	}
 

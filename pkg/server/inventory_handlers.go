@@ -179,7 +179,7 @@ func (r SearchInventorySCMPackagesRequest) params() database.SearchInventorySCMP
 		Role:         r.Role,
 		Skipped:      r.Skipped,
 		Outdated:     r.Outdated,
-		Limit:        r.Limit,
+		Limit:        capLimit(r.Limit),
 		Page:         r.Page,
 	}
 }
@@ -305,7 +305,7 @@ func SearchInventoryPackages(c *gin.Context) {
 		PipelineID:   req.PipelineID,
 		StartTime:    req.StartTime,
 		EndTime:      req.EndTime,
-		Limit:        req.Limit,
+		Limit:        capLimit(req.Limit),
 		Page:         req.Page,
 	})
 }
@@ -440,7 +440,7 @@ func SearchInventoryUsages(c *gin.Context) {
 		PipelineID:   req.PipelineID,
 		StartTime:    req.StartTime,
 		EndTime:      req.EndTime,
-		Limit:        req.Limit,
+		Limit:        capLimit(req.Limit),
 		Page:         req.Page,
 	})
 	if err != nil {

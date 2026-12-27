@@ -18,6 +18,10 @@ const shutdownTimeout = 25 * time.Second
 const (
 	// readHeaderTimeout bounds how long a client may take to send its request headers.
 	readHeaderTimeout = 10 * time.Second
+	// readTimeout bounds how long a client may take to send a whole request, body
+	// included, so a slow sender cannot hold a connection open indefinitely. It leaves
+	// room for the largest report over a slow CI link.
+	readTimeout = 2 * time.Minute
 	// idleTimeout closes keep-alive connections left unused.
 	idleTimeout = 2 * time.Minute
 )

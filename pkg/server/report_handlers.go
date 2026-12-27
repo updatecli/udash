@@ -82,7 +82,7 @@ type GetPipelineReportsResponse struct {
 // SearchPipelineReports returns all pipeline reports from the database using advanced filtering
 // @Summary Search pipeline reports
 // @Description Search pipeline reports in the database using advanced filtering
-// @Param limit query string false "Limit the number of reports returned, default is 100"
+// @Param limit query string false "Limit the number of reports returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Tags Pipeline Reports
 // @Accept json
@@ -158,6 +158,10 @@ func SearchPipelineReports(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, DefaultResponseModel{
 			Err: err.Error(),
 		})
+		return
+	}
+
+	if !checkPageLimit(c, &queryParams.Limit) {
 		return
 	}
 
@@ -408,7 +412,7 @@ func SearchPipelineReportsSummary(c *gin.Context) {
 // @Description List all pipeline reports from the database
 // @Tags Pipeline Reports
 // @Param scmid query []string false "SCM ID, repeat it to keep the reports of any of several scms" collectionFormat(multi)
-// @Param limit query string false "Limit the number of reports returned, default is 100"
+// @Param limit query string false "Limit the number of reports returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Param start_time query string false "Start time for filtering reports (RFC3339 format)"
 // @Param end_time query string false "End time for filtering reports (RFC3339 format)"

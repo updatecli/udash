@@ -3107,7 +3107,8 @@ paths:
         in: query
         name: config
         type: string
-      - description: Limit the number of reports returned, default is 100
+      - description: Limit the number of reports returned, default and maximum is
+          1000
         in: query
         name: limit
         type: string
@@ -3189,7 +3190,8 @@ paths:
         in: query
         name: config
         type: string
-      - description: Limit the number of reports returned, default is 100
+      - description: Limit the number of reports returned, default and maximum is
+          1000
         in: query
         name: limit
         type: string
@@ -3248,7 +3250,8 @@ paths:
         in: query
         name: config
         type: string
-      - description: Limit the number of reports returned, default is 100
+      - description: Limit the number of reports returned, default and maximum is
+          1000
         in: query
         name: limit
         type: string
@@ -3311,7 +3314,7 @@ paths:
         in: query
         name: keyonly
         type: string
-      - description: Limit the number of labels returned, default is 100
+      - description: Limit the number of labels returned, default and maximum is 1000
         in: query
         name: limit
         type: string
@@ -3386,7 +3389,8 @@ paths:
           type: string
         name: scmid
         type: array
-      - description: Limit the number of reports returned, default is 100
+      - description: Limit the number of reports returned, default and maximum is
+          1000
         in: query
         name: limit
         type: string
@@ -3518,7 +3522,8 @@ paths:
       - application/json
       description: Search pipeline reports in the database using advanced filtering
       parameters:
-      - description: Limit the number of reports returned, default is 100
+      - description: Limit the number of reports returned, default and maximum is
+          1000
         in: query
         name: limit
         type: string
@@ -3602,7 +3607,8 @@ paths:
         in: query
         name: summary
         type: boolean
-      - description: Limit the number of reports returned, default is 100
+      - description: Limit the number of reports returned, default and maximum is
+          1000
         in: query
         name: limit
         type: string

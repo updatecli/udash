@@ -92,7 +92,13 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	}
 
-	return serve(ctx, &http.Server{Addr: listenAddress(), Handler: r, ReadHeaderTimeout: readHeaderTimeout, IdleTimeout: idleTimeout}, shutdownTimeout)
+	return serve(ctx, &http.Server{
+		Addr:              listenAddress(),
+		Handler:           r,
+		ReadHeaderTimeout: readHeaderTimeout,
+		ReadTimeout:       readTimeout,
+		IdleTimeout:       idleTimeout,
+	}, shutdownTimeout)
 }
 
 // APIPrefix is where the versioned API is served.
@@ -180,6 +186,9 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 // startup: the clients built from it do not keep it.
 func newGinEngine(ctx context.Context, opts Options) (*gin.Engine, error) {
 	r := gin.Default()
+
+	// Installed first, so it covers every route registered below.
+	r.Use(limitRequestBody(opts.MaxReportSize))
 
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 

@@ -81,6 +81,10 @@ func SearchSCMs(c *gin.Context) {
 		return
 	}
 
+	if !checkPageLimit(c, &queryParams.Limit) {
+		return
+	}
+
 	if err := validateTimeRangeParams(queryParams.StartTime, queryParams.EndTime); err != nil {
 		c.JSON(http.StatusBadRequest, DefaultResponseModel{
 			Err: err.Error(),
@@ -125,7 +129,7 @@ func SearchSCMs(c *gin.Context) {
 // @Param url query string false "URL of the SCM"
 // @Param branch query string false "Branch of the SCM"
 // @Param summary query bool false "Return a summary of the SCMs"
-// @Param limit query string false "Limit the number of reports returned, default is 100"
+// @Param limit query string false "Limit the number of reports returned, default and maximum is 1000"
 // @Param page query string false "Page number for pagination, default is 1"
 // @Param start_time query string false "Start time for filtering SCMs (RFC3339 format)"
 // @Param end_time query string false "End time for filtering SCMs (RFC3339 format)"
