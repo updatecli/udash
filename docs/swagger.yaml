@@ -1603,8 +1603,8 @@ definitions:
         type: string
       outdated:
         description: |-
-          Outdated only keeps the rows where a pipeline uses another version than the one its
-          source found when true, the rows where none does when false.
+          Outdated, when true, only keeps the rows where a pipeline uses another version than
+          the one its source found. When false, it only keeps the rows where none does.
         type: boolean
       page:
         description: Page is the page number for pagination, starting at 1.
@@ -1643,8 +1643,8 @@ definitions:
         type: array
       skipped:
         description: |-
-          Skipped only keeps the rows where a matching version is skipped when true, the
-          rows where none is when false.
+          Skipped, when true, only keeps the rows where a matching version is skipped. When
+          false, it only keeps the rows where none is.
         type: boolean
       start_time:
         description: |-
@@ -1689,8 +1689,8 @@ definitions:
         type: string
       outdated:
         description: |-
-          Outdated only keeps the rows where a pipeline uses another version than the one its
-          source found when true, the rows where none does when false.
+          Outdated, when true, only keeps the rows where a pipeline uses another version than
+          the one its source found. When false, it only keeps the rows where none does.
         type: boolean
       page:
         description: Page is the page number for pagination, starting at 1.
@@ -1725,8 +1725,8 @@ definitions:
         type: array
       skipped:
         description: |-
-          Skipped only keeps the rows where a matching version is skipped when true, the
-          rows where none is when false.
+          Skipped, when true, only keeps the rows where a matching version is skipped. When
+          false, it only keeps the rows where none is.
         type: boolean
       start_time:
         description: |-
@@ -2082,8 +2082,8 @@ definitions:
       role:
         description: |-
           Role only keeps the advisories affecting a package version some pipeline handles in
-          that role: in_use, a version a repository runs, or available, a version a source
-          found, such as the latest release. Unset keeps both.
+          that role: in_use (a version a repository runs) or available (a version a source
+          found, such as the latest release). Unset keeps both.
         type: string
       scmid:
         description: ScmID only keeps the advisories affecting a package version used

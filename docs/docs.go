@@ -3952,7 +3952,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "outdated": {
-                    "description": "Outdated only keeps the rows where a pipeline uses another version than the one its\nsource found when true, the rows where none does when false.",
+                    "description": "Outdated, when true, only keeps the rows where a pipeline uses another version than\nthe one its source found. When false, it only keeps the rows where none does.",
                     "type": "boolean"
                 },
                 "page": {
@@ -3994,7 +3994,7 @@ const docTemplate = `{
                     }
                 },
                 "skipped": {
-                    "description": "Skipped only keeps the rows where a matching version is skipped when true, the\nrows where none is when false.",
+                    "description": "Skipped, when true, only keeps the rows where a matching version is skipped. When\nfalse, it only keeps the rows where none is.",
                     "type": "boolean"
                 },
                 "start_time": {
@@ -4045,7 +4045,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "outdated": {
-                    "description": "Outdated only keeps the rows where a pipeline uses another version than the one its\nsource found when true, the rows where none does when false.",
+                    "description": "Outdated, when true, only keeps the rows where a pipeline uses another version than\nthe one its source found. When false, it only keeps the rows where none does.",
                     "type": "boolean"
                 },
                 "page": {
@@ -4083,7 +4083,7 @@ const docTemplate = `{
                     }
                 },
                 "skipped": {
-                    "description": "Skipped only keeps the rows where a matching version is skipped when true, the\nrows where none is when false.",
+                    "description": "Skipped, when true, only keeps the rows where a matching version is skipped. When\nfalse, it only keeps the rows where none is.",
                     "type": "boolean"
                 },
                 "start_time": {
@@ -4457,7 +4457,7 @@ const docTemplate = `{
                     }
                 },
                 "role": {
-                    "description": "Role only keeps the advisories affecting a package version some pipeline handles in\nthat role: in_use, a version a repository runs, or available, a version a source\nfound, such as the latest release. Unset keeps both.",
+                    "description": "Role only keeps the advisories affecting a package version some pipeline handles in\nthat role: in_use (a version a repository runs) or available (a version a source\nfound, such as the latest release). Unset keeps both.",
                     "type": "string"
                 },
                 "scmid": {

@@ -77,8 +77,8 @@ func nullableUUID(id uuid.UUID) pgtype.UUID {
 // purl which does not parse or carries a version.
 //
 // Updatecli reports purls in their canonical form already. Canonicalising them again
-// here would be wrong: it checks registry hosts against the machine it runs on, which
-// here is the udash server rather than the one which ran Updatecli.
+// here would be wrong: canonicalisation checks registry hosts against the machine it
+// runs on, which here is the udash server rather than the one which ran Updatecli.
 func reportedPurl(s string) (string, string, error) {
 	s = strings.TrimSpace(s)
 
@@ -160,7 +160,8 @@ func trimVersionLabel(v string) string {
 		}
 	}
 
-	// A label holding whitespace is rather a whole line, rejected as a version.
+	// A label holding whitespace is more likely a whole line, which is rejected as a
+	// version.
 	if operator < len(head) {
 		if strings.IndexFunc(head[:operator], unicode.IsSpace) >= 0 {
 			return v
@@ -300,7 +301,7 @@ type reportInventory struct {
 	// complete lists the scopes where every source and target of the package succeeded
 	// and reported a version. What the pipeline found there before and the report did
 	// not find again is superseded. It also lists the scope without scm of a package and
-	// role the report found every version of, none without scm.
+	// role when the report found every version of them and none of those is without scm.
 	complete []inventoryScope
 	// purls lists every purl the report's sources follow, whether they succeeded or not.
 	purls []string
@@ -651,8 +652,9 @@ func recordReportInventory(ctx context.Context, reportID uuid.UUID, pipelineID s
 // is told by every report of it.
 func recordInventory(ctx context.Context, tx pgx.Tx, reportID uuid.UUID, pipelineID string, seenAt time.Time, inventory reportInventory) error {
 	// The report is recorded in a transaction of its own, so it may have been deleted
-	// since, along with the inventory it had then: none. Its inventory is then left out.
-	// Locking it otherwise makes a deletion meanwhile wait, and see this inventory.
+	// since, along with the inventory it had then, which was none. In that case its
+	// inventory is left out. Otherwise, locking the report makes a concurrent deletion
+	// wait and then see this inventory.
 	locked := 0
 	err := tx.QueryRow(ctx, "SELECT 1 FROM pipelineReports WHERE id = $1 FOR SHARE", reportID).Scan(&locked)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -155,11 +155,11 @@ type SearchInventorySCMPackagesRequest struct {
 	// Role only keeps the rows with an "available" or an "in_use" version matching the
 	// other filters.
 	Role string `json:"role,omitempty"`
-	// Skipped only keeps the rows where a matching version is skipped when true, the
-	// rows where none is when false.
+	// Skipped, when true, only keeps the rows where a matching version is skipped. When
+	// false, it only keeps the rows where none is.
 	Skipped *bool `json:"skipped,omitempty"`
-	// Outdated only keeps the rows where a pipeline uses another version than the one its
-	// source found when true, the rows where none does when false.
+	// Outdated, when true, only keeps the rows where a pipeline uses another version than
+	// the one its source found. When false, it only keeps the rows where none does.
 	Outdated *bool `json:"outdated,omitempty"`
 	inventorySearchWindow
 }

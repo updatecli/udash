@@ -30,8 +30,8 @@ func TestPaginationQueryCapsUnsetLimit(t *testing.T) {
 	assert.Equal(t, 2, page)
 }
 
-// TestSearchBodiesRejectOutOfRangeLimit covers the JSON searches which used to pass
-// any limit straight to the database. They are refused before the database is asked.
+// TestSearchBodiesRejectOutOfRangeLimit checks that the JSON searches refuse an
+// out-of-range limit before the database is asked, instead of passing it straight on.
 func TestSearchBodiesRejectOutOfRangeLimit(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

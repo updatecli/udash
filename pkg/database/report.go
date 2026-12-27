@@ -1159,7 +1159,7 @@ func applyOpenActionFilter(query *bob.BaseQuery[*dialect.SelectQuery], openActio
 }
 
 // applyScmFilter keeps the reports targeting any of the scms, or any branch of the
-// repository urls. Neither does not filter anything out. "none" keeps the reports
+// repository urls. With neither, it filters nothing out. "none" keeps the reports
 // targeting no scm, on top of the other scm ids and repositories. An scm id or a
 // repository which does not exist matches nothing.
 func applyScmFilter(query *bob.BaseQuery[*dialect.SelectQuery], single string, list, repositories []string) error {
