@@ -93,10 +93,10 @@ server:
     mode: "oidc"
     # visibility controls which endpoints require a token.
     # "private" (the default) requires authentication everywhere.
-    # "public" leaves the read endpoints open to anonymous visitors and requires
-    # authentication for anything that writes. The reads include the reports, the
-    # inventory (package versions and the repositories and pipelines using them)
-    # and the vulnerabilities affecting it.
+    # "public" lets anonymous visitors read and requires authentication for every
+    # write. Anonymous readers then see the reports, the inventory (package
+    # versions and the repositories and pipelines using them) and its
+    # vulnerabilities.
     visibility: "private"
     # oidc settings, used when mode is "oidc".
     # Tokens are verified locally against the issuer signing keys, so this mode
@@ -148,7 +148,7 @@ server:
       # cacheTTL is how long a resolved permission is reused.
       cacheTTL: "60s"
   # maxreportsize is the largest pipeline report accepted, in bytes. Every other
-  # request body is capped at 1 MiB.
+  # request body is limited to 1 MiB.
   maxreportsize: 33554432
 database:
   # uri defines the postgresql URI used to connect with its database
@@ -166,24 +166,24 @@ gc:
   # batchSize is the maximum number of reports deleted by a single statement.
   batchSize: 5000
 vulnerability:
-  # interval is how long what a vulnerability database answered about a package version is
-  # trusted before asking it again, see "Vulnerabilities".
+  # interval is how long a vulnerability database's answer about a package version
+  # is kept before Udash asks again, see "Vulnerabilities".
   interval: "24h"
   # batchSize is the number of package versions asked about in one request, at most 1000.
   batchSize: 500
-  # exclude lists the purl prefixes of the packages never sent to a vulnerability database,
+  # exclude lists purl prefixes that are never sent to a vulnerability database,
   # such as private Go modules or an internal npm scope.
   exclude:
     - "pkg:golang/git.corp.example/"
   scanners:
     osv:
-      # enabled asks osv.dev about the package versions of the inventory. Every scanner
+      # enabled sends the inventory's package versions to osv.dev. Every scanner
       # is disabled by default.
       enabled: false
       # url is the osv.dev API.
       url: "https://api.osv.dev"
-      # types lists the purl types asked about, such as [golang, npm, pypi]. Empty asks
-      # about every type osv.dev knows about. A type osv.dev does not know is refused.
+      # types lists the purl types sent, such as [golang, npm, pypi]. Empty sends
+      # every type osv.dev supports. A type osv.dev does not support is refused.
       types: []
 ```
 
@@ -204,39 +204,37 @@ configuration file, so the file always wins.
 * **UDASH_GC_MAX_HISTORY_DAYS**: Days of reports to keep, `0` keeps everything
 * **UDASH_GC_INTERVAL**: Time between two garbage collections run by the server, such as `24h`
 * **UDASH_GC_BATCH_SIZE**: Maximum number of reports deleted by a single statement
-* **UDASH_VULNERABILITY_INTERVAL**: How long a vulnerability scan of a package version is trusted, such as `24h`
+* **UDASH_VULNERABILITY_INTERVAL**: How long a scan result for a package version is kept before scanning it again, such as `24h`
 * **UDASH_VULNERABILITY_BATCH_SIZE**: Number of package versions asked about in one request
-* **UDASH_VULNERABILITY_EXCLUDE**: Comma separated purl prefixes of the packages never sent to a vulnerability database
-* **UDASH_VULNERABILITY_OSV_ENABLED**: Set to `true` to ask osv.dev about the inventory
+* **UDASH_VULNERABILITY_EXCLUDE**: Comma separated purl prefixes never sent to a vulnerability database
+* **UDASH_VULNERABILITY_OSV_ENABLED**: Set to `true` to send the inventory to osv.dev
 * **UDASH_VULNERABILITY_OSV_URL**: The osv.dev API url
-* **UDASH_VULNERABILITY_OSV_TYPES**: Comma separated purl types asked about osv.dev, every type it knows about when unset
+* **UDASH_VULNERABILITY_OSV_TYPES**: Comma separated purl types sent to osv.dev, every type it supports when unset
 
 ==== Upgrading
 
-**Visibility.** Earlier versions defaulted `server.auth.visibility` to `public`. The new default
-only matters when authentication is enabled: an instance with authentication which never set
-visibility now requires it for every read. With authentication disabled, every API route stays open
-whatever visibility says. An instance which sets `public` explicitly, as an earlier version of the
-example above did, keeps its reads open, and those now include the inventory and its
-vulnerabilities. Check the effective setting before upgrading, in the
-configuration file and, for the Helm chart, in `auth.visibility`.
+**Visibility.** Earlier versions defaulted `server.auth.visibility` to `public`; it now defaults to
+`private`. This only changes instances with authentication enabled that never set the visibility:
+reading now requires signing in. With authentication disabled, every API route stays open whatever
+the visibility. An instance that sets `public` explicitly, as an earlier version of the example
+above did, still lets anonymous visitors read, and they can now also read the inventory and its
+vulnerabilities. Before upgrading, check the setting in the configuration file and, for the Helm
+chart, in `auth.visibility`.
 
 **Database schema.** The server migrates the schema at startup, and the inventory and
-vulnerabilities add migrations an older version does not know. Plan for it:
+vulnerabilities add migrations that older versions do not know:
 
 * Stop every older instance before starting the new one, rather than rolling instances one at a
-  time. An older instance still running keeps accepting report deletions under its older rules,
-  and its deletion leaves behind the inventory usages of the deleted report.
-* Stop or upgrade every scheduled `udash gc` job too. An older one still pointing at the database
-  deletes reports without their inventory usages, which then outlive them.
-* An older version refuses to start on a database the new one migrated. Setting
-  `migrationdisabled: true` lets it start, but it does not maintain the inventory, which then goes
-  stale. Running the down migrations drops the inventory, the skip marks and the vulnerability
-  results.
-* To roll back, take a database backup before upgrading and restore it. The backup predates the
-  inventory, so restoring it loses the inventory, the skip marks and the vulnerability results, along
-  with every report published after the upgrade. Keep a separate backup of the upgraded database if
-  that state may be needed later.
+  time. An older instance still running accepts report deletions under its old rules, and leaves
+  the deleted report's inventory usages behind.
+* Stop or upgrade every scheduled `udash gc` job too. An older job deletes reports but not their
+  inventory usages.
+* An older version refuses to start on a database the new one migrated. With
+  `migrationdisabled: true` it starts, but it does not update the inventory, which goes stale.
+  Running the down migrations drops the inventory, the skip marks and the vulnerability results.
+* To roll back, restore a database backup taken before the upgrade. That backup has no inventory,
+  so restoring it loses the inventory, the skip marks, the vulnerability results and every report
+  published after the upgrade. If you may need that data later, also back up the upgraded database.
 
 ==== Data retention
 
@@ -265,41 +263,40 @@ offer a range with no report left in it.
 
 ==== Vulnerabilities
 
-Udash can ask vulnerability databases which known advisories affect the package versions of the
+Udash can ask vulnerability databases which known advisories affect the package versions in the
 inventory. Every scanner is disabled by default. Only osv.dev is supported for now, enabled with
-`vulnerability.scanners.osv.enabled`. It covers the purl types osv.dev knows about, such as golang,
+`vulnerability.scanners.osv.enabled`. It covers the purl types osv.dev supports, such as golang,
 npm, pypi, maven, cargo or composer, but not docker images, helm charts or GitHub repositories.
 
-osv.dev is a third-party service: the purl, without its qualifiers but `distro`, and the version of
-every package version of these types are sent to it. The packages of a registry of their own, whose purl carries a
-`repository_url` qualifier, are never sent. List the purl prefixes of other private packages, such as
-`pkg:golang/git.corp.example/` or `pkg:npm/@corp/`, in `vulnerability.exclude`: they are compared
-ignoring case. A version range a manifest holds, such as `^1.2.3`, is not a version a database knows,
-so it is never asked about.
+osv.dev is a third-party service. For every package version of a supported type, Udash sends it the
+version and the purl, with every qualifier removed except `distro`. Packages from a private
+registry, whose purl has a `repository_url` qualifier, are never sent. To keep other private
+packages from being sent, list their purl prefixes, such as `pkg:golang/git.corp.example/` or
+`pkg:npm/@corp/`, in `vulnerability.exclude`; the comparison ignores case. A version range from a
+manifest, such as `^1.2.3`, is never sent, since no database lists it as a version.
 
-Once a scanner is enabled, the server asks about every package version it was never asked about
-every 15 minutes, and about every other one once per `vulnerability.interval`. A package version
-the database could not tell about, such as one it rejects, is asked about again after an hour.
-Every advisory is
-recorded along with its source, the database reporting it, so the same CVE reported by two
-databases is kept twice, once per source. Searching by id also matches the aliases, so a CVE finds
-the GHSA or GO advisory reporting it.
+Once a scanner is enabled, the server checks every 15 minutes for package versions it has never
+scanned, and rescans every other version once per `vulnerability.interval`. A package version the
+database could not answer for, for example because it rejected the request, is retried after an
+hour. Each advisory is stored with its source, the database that reported it, so a CVE reported by
+two databases is stored twice. Searching by id also matches aliases, so searching for a CVE finds the
+GHSA or GO advisory that reports it.
 
 When several Udash instances share a database, a postgres advisory lock ensures only one of them
-scans at a time. A single scan can also be run from the command line, where `--scanner` runs the
-named scanners even when the configuration does not enable them:
+scans at a time. You can also run a single scan from the command line. There, `--scanner` runs the
+named scanners even when the configuration leaves them disabled:
 
 ```shell
 udash vulnerability scan --config config.yaml --scanner osv
 ```
 
-`vulnerability.scanners.osv.types` narrows the purl types asked about, for example to keep a whole
-ecosystem away from osv.dev. At the start of each scan, a scanner forgets the advisories and scans of
-the package versions it is no longer asked about: their type left its `types`, or their purl got
-excluded. A package version covered again later is scanned as a new one. Disabling a scanner forgets
-nothing, so turning it off for a while keeps its data.
+`vulnerability.scanners.osv.types` narrows the purl types sent, for example to keep a whole
+ecosystem away from osv.dev. At the start of each scan, a scanner drops the advisories and scan
+results of package versions it no longer covers, because their type left `types` or their purl is
+now excluded. If such a package version is covered again later, it is scanned as a new one.
+Disabling a scanner keeps all of its data.
 
-The advisories no package version is linked to anymore are deleted by the garbage collector.
+The garbage collector deletes advisories that no package version links to anymore.
 
 ==== Permissions
 
@@ -319,8 +316,8 @@ Permissions come from the identity provider roles, mapped by `server.auth.roles.
 Token scopes are chosen when a token is created and can never exceed what its creator is
 allowed to do: `reports:read` and `reports:write`. There is deliberately no scope for
 managing tokens, so a token can never mint another one. Acknowledging an action or skipping a
-package version changes what everybody sees: signed in, it takes the `viewer` permission, while a
-token also needs `reports:write`.
+package version changes what everybody sees. A signed-in user needs the `viewer` permission for it,
+and a token also needs the `reports:write` scope.
 
 ==== API tokens
 
