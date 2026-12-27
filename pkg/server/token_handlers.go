@@ -51,7 +51,9 @@ func registerTokenRoutes(api gin.IRouter, auth gin.HandlerFunc) {
 	tokens.POST("", rejectTokenAuth(), requirePermission(PermissionPublisher), CreateAPIToken)
 	tokens.GET("", ListAPITokens)
 	tokens.DELETE("/:id", DeleteAPIToken)
-	tokens.DELETE("", requirePermission(PermissionAdmin), DeleteAPITokensBySubject)
+	// Revoking somebody else's tokens requires signing in too: an administrator's
+	// API token is meant for publishing, not for managing everybody's tokens.
+	tokens.DELETE("", rejectTokenAuth(), requirePermission(PermissionAdmin), DeleteAPITokensBySubject)
 
 	api.GET("/whoami", auth, Whoami)
 }
@@ -72,7 +74,9 @@ func registerTokenRoutes(api gin.IRouter, auth gin.HandlerFunc) {
 // @Router /api/v1beta1/tokens [post]
 func CreateAPIToken(c *gin.Context) {
 	principal, ok := principalFromContext(c)
-	if !ok {
+	if !ok || principal.Subject == "" {
+		// A token with no owner could be neither listed nor revoked by anyone but an
+		// administrator.
 		c.JSON(http.StatusUnauthorized, DefaultResponseModel{Err: ErrUnauthenticated})
 		return
 	}
@@ -149,16 +153,15 @@ func ListAPITokens(c *gin.Context) {
 
 	// Default to the caller's own tokens, so listing everybody's has to be asked
 	// for explicitly and is refused to anyone but an administrator.
-	subject := principal.Subject
-	if c.Query("all") == "true" {
-		if !principal.Permission.AtLeast(PermissionAdmin) {
-			c.JSON(http.StatusForbidden, DefaultResponseModel{Err: ErrInsufficientPermission})
-			return
-		}
-		subject = ""
+	// An API token only ever sees its own identity's tokens, even an
+	// administrator's: managing everybody's requires signing in.
+	all := c.Query("all") == "true"
+	if all && (principal.IsToken() || !principal.Permission.AtLeast(PermissionAdmin)) {
+		c.JSON(http.StatusForbidden, DefaultResponseModel{Err: ErrInsufficientPermission})
+		return
 	}
 
-	tokens, err := database.ListAPITokens(c.Request.Context(), subject)
+	tokens, err := database.ListAPITokens(c.Request.Context(), principal.Subject, all)
 	if err != nil {
 		logrus.Errorf("listing API tokens: %s", err)
 		respondWithError(c, err)
@@ -194,13 +197,11 @@ func DeleteAPIToken(c *gin.Context) {
 	}
 
 	// Restricting the delete to the caller's own subject is what stops one identity
-	// revoking another's tokens. An administrator is not restricted.
-	subject := principal.Subject
-	if principal.Permission.AtLeast(PermissionAdmin) {
-		subject = ""
-	}
+	// revoking another's tokens. An administrator signed in with the identity
+	// provider is not restricted; an administrator's API token is.
+	anyOwner := !principal.IsToken() && principal.Permission.AtLeast(PermissionAdmin)
 
-	if err := database.DeleteAPIToken(c.Request.Context(), id, subject); err != nil {
+	if err := database.DeleteAPIToken(c.Request.Context(), id, principal.Subject, anyOwner); err != nil {
 		if errors.Is(err, database.ErrAPITokenNotFound) {
 			c.JSON(http.StatusNotFound, DefaultResponseModel{Err: ErrTokenNotFound})
 			return

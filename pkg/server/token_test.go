@@ -35,11 +35,25 @@ func fakeIdentityAuth(principal Principal) gin.HandlerFunc {
 // tokenTestServer serves the API of a private instance behind a stubbed identity.
 func tokenTestServer(t *testing.T, identity Principal) *httptest.Server {
 	t.Helper()
+	return tokenTestServerWithResolver(t, identity, snapshotResolver{})
+}
+
+// fixedResolver reports the same permission for everybody, standing in for an
+// identity provider which changed someone's roles after their token was created.
+type fixedResolver Permission
+
+func (f fixedResolver) Resolve(context.Context, string, Permission) (Permission, error) {
+	return Permission(f), nil
+}
+
+// tokenTestServerWithResolver is tokenTestServer with a chosen role resolver.
+func tokenTestServerWithResolver(t *testing.T, identity Principal, resolver RoleResolver) *httptest.Server {
+	t.Helper()
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 
-	auth := udashTokenAuth(snapshotResolver{}, fakeIdentityAuth(identity))
+	auth := udashTokenAuth(resolver, fakeIdentityAuth(identity))
 	registerAPIRoutes(r.Group(APIPrefix), auth, VisibilityPrivate)
 
 	server := httptest.NewServer(r)
@@ -238,6 +252,59 @@ func TestAPITokens(t *testing.T) {
 		// Asking for everybody's is refused to a non administrator.
 		status, _ = doJSON(t, http.MethodGet, srv.URL+"/api/v1beta1/tokens?all=true", "session", nil)
 		assert.Equal(t, http.StatusForbidden, status)
+	})
+
+	t.Run("a demoted creator's token stops publishing", func(t *testing.T) {
+		srv := tokenTestServer(t, publisher)
+
+		status, created := doJSON(t, http.MethodPost, srv.URL+"/api/v1beta1/tokens", "session", map[string]any{"name": "ci"})
+		require.Equal(t, http.StatusCreated, status)
+		token := created["token"].(string)
+
+		// The identity provider now says the creator is only a viewer.
+		demoted := tokenTestServerWithResolver(t, publisher, fixedResolver(PermissionViewer))
+		status, _ = doJSON(t, http.MethodPost, demoted.URL+"/api/v1beta1/pipeline/reports", token, map[string]any{
+			"Name": "ci: after demotion", "ID": "demoted", "PipelineID": "p",
+		})
+		assert.Equal(t, http.StatusForbidden, status)
+	})
+
+	t.Run("a publisher cannot delete a report", func(t *testing.T) {
+		srv := tokenTestServer(t, publisher)
+
+		status, published := doJSON(t, http.MethodPost, srv.URL+"/api/v1beta1/pipeline/reports", "session", map[string]any{
+			"Name": "ci: keep me", "ID": "keep", "PipelineID": "p",
+		})
+		require.Equal(t, http.StatusCreated, status)
+		reportID := published["reportid"].(string)
+
+		status, _ = doJSON(t, http.MethodDelete, srv.URL+"/api/v1beta1/pipeline/reports/"+reportID, "session", nil)
+		assert.Equal(t, http.StatusForbidden, status)
+	})
+
+	t.Run("an administrator's token cannot manage other identities' tokens", func(t *testing.T) {
+		victim := tokenTestServer(t, publisher)
+		status, created := doJSON(t, http.MethodPost, victim.URL+"/api/v1beta1/tokens", "session", map[string]any{"name": "victim"})
+		require.Equal(t, http.StatusCreated, status)
+		victimID := created["id"].(string)
+
+		admin := tokenTestServer(t, Principal{Subject: "admin-with-token", Permission: PermissionAdmin})
+		status, created = doJSON(t, http.MethodPost, admin.URL+"/api/v1beta1/tokens", "session", map[string]any{"name": "admin-ci"})
+		require.Equal(t, http.StatusCreated, status)
+		adminToken := created["token"].(string)
+
+		status, _ = doJSON(t, http.MethodGet, admin.URL+"/api/v1beta1/tokens?all=true", adminToken, nil)
+		assert.Equal(t, http.StatusForbidden, status, "listing everybody's tokens requires signing in")
+
+		status, _ = doJSON(t, http.MethodDelete, admin.URL+"/api/v1beta1/tokens?subject=user-publisher", adminToken, nil)
+		assert.Equal(t, http.StatusForbidden, status, "revoking an identity's tokens requires signing in")
+
+		status, _ = doJSON(t, http.MethodDelete, admin.URL+"/api/v1beta1/tokens/"+victimID, adminToken, nil)
+		assert.Equal(t, http.StatusNotFound, status, "an administrator's token only reaches its own tokens")
+
+		// Signed in, the same administrator may.
+		status, _ = doJSON(t, http.MethodGet, admin.URL+"/api/v1beta1/tokens?all=true", "session", nil)
+		assert.Equal(t, http.StatusOK, status)
 	})
 
 	t.Run("unauthenticated requests are refused", func(t *testing.T) {

@@ -122,7 +122,10 @@ func (p Principal) HasScope(scope string) bool {
 		return false
 	}
 
-	return slices.Contains(p.Scopes, scope)
+	// A token never does more than its scopes allow, nor more than the identity
+	// behind it may currently do: the resolver downgrades Permission when a role is
+	// revoked at the identity provider, and that must reach every scoped route.
+	return slices.Contains(p.Scopes, scope) && slices.Contains(p.Permission.Scopes(), scope)
 }
 
 // setPrincipal records the authenticated identity on the request.

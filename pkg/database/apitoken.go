@@ -90,15 +90,20 @@ func GetAPITokenByHash(ctx context.Context, tokenHash []byte) (*model.APIToken, 
 	return &token, nil
 }
 
-// ListAPITokens returns the tokens of a subject, or every token when subject is
-// empty, which only an administrator may ask for.
-func ListAPITokens(ctx context.Context, subject string) ([]model.APIToken, error) {
+// ListAPITokens returns the tokens of a subject, or every token when all is set,
+// which only an administrator may ask for. all is explicit rather than an empty
+// subject, so a caller whose subject is missing never lists everybody's tokens.
+func ListAPITokens(ctx context.Context, subject string, all bool) ([]model.APIToken, error) {
+	if !all && subject == "" {
+		return []model.APIToken{}, nil
+	}
+
 	mods := []bob.Mod[*dialect.SelectQuery]{
 		sm.Columns(apiTokenColumns...),
 		sm.From("api_tokens"),
 		sm.OrderBy("created_at").Desc(),
 	}
-	if subject != "" {
+	if !all {
 		mods = append(mods, sm.Where(psql.Quote("subject").EQ(psql.Arg(subject))))
 	}
 
@@ -130,14 +135,18 @@ func ListAPITokens(ctx context.Context, subject string) ([]model.APIToken, error
 	return tokens, rows.Err()
 }
 
-// DeleteAPIToken removes a token. A non empty subject restricts the deletion to
-// that subject's own tokens, so one identity cannot revoke another's.
-func DeleteAPIToken(ctx context.Context, id uuid.UUID, subject string) error {
+// DeleteAPIToken removes a token. Unless anyOwner is set, the deletion is restricted to
+// the subject's own tokens, so one identity cannot revoke another's.
+func DeleteAPIToken(ctx context.Context, id uuid.UUID, subject string, anyOwner bool) error {
+	if !anyOwner && subject == "" {
+		return ErrAPITokenNotFound
+	}
+
 	mods := []bob.Mod[*dialect.DeleteQuery]{
 		dm.From("api_tokens"),
 		dm.Where(psql.Quote("id").EQ(psql.Arg(id))),
 	}
-	if subject != "" {
+	if !anyOwner {
 		mods = append(mods, dm.Where(psql.Quote("subject").EQ(psql.Arg(subject))))
 	}
 

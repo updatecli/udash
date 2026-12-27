@@ -92,9 +92,18 @@ func checkJWT(opts AuthOptions) (gin.HandlerFunc, error) {
 	return func(ctx *gin.Context) {
 		encounteredError := true
 		var handler http.HandlerFunc = func(w http.ResponseWriter, r *http.Request) {
+			principal := principalFromValidatedClaims(r, opts.Roles)
+			// The validator does not require a sub claim. Without one there is no
+			// identity to attribute to or to scope token management to, so the token
+			// is refused rather than treated as nobody in particular.
+			if principal.Subject == "" {
+				logrus.Warningf("Rejecting a JWT without a subject")
+				return
+			}
+
 			encounteredError = false
 			ctx.Request = r
-			setPrincipal(ctx, principalFromValidatedClaims(r, opts.Roles))
+			setPrincipal(ctx, principal)
 			ctx.Next()
 		}
 

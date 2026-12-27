@@ -43,7 +43,7 @@ func TestAPIRouteGuards(t *testing.T) {
 		{http.MethodDelete, "/pipeline/actions/ack", "ack"},
 		{http.MethodPost, "/pipeline/reports", "write"},
 		{http.MethodPut, "/pipeline/reports/:id", "write"},
-		{http.MethodDelete, "/pipeline/reports/:id", "write"},
+		{http.MethodDelete, "/pipeline/reports/:id", "admin"},
 		{http.MethodGet, "/inventory/packages", "read"},
 		{http.MethodGet, "/inventory/packages/:id", "read"},
 		{http.MethodPost, "/inventory/packages/search", "read"},
