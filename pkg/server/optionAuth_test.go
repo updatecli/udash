@@ -10,12 +10,12 @@ import (
 )
 
 func TestAuthOptionsInit(t *testing.T) {
-	t.Run("no mode defaults to none and public", func(t *testing.T) {
+	t.Run("no mode defaults to none and private", func(t *testing.T) {
 		opts := AuthOptions{}
 		require.NoError(t, opts.Init())
 
 		assert.Equal(t, ModeNone, opts.Mode)
-		assert.Equal(t, VisibilityPublic, opts.Visibility)
+		assert.Equal(t, VisibilityPrivate, opts.Visibility)
 		assert.Equal(t, string(PermissionViewer), opts.Roles.Default)
 		assert.Equal(t, ResolverSnapshot, opts.Roles.Resolver)
 		assert.Equal(t, DefaultRoleCacheTTL, opts.Roles.CacheTTL)
