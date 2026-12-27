@@ -157,6 +157,35 @@ func TestCollectInventoryAvailableWithoutSCM(t *testing.T) {
 		"the target without scm gets the available version to compare to, next to the one with an scm")
 }
 
+func TestCollectInventoryAvailableFeedingNoTarget(t *testing.T) {
+	first, second := uuid.New(), uuid.New()
+	source := &result.Source{Result: result.SUCCESS, Information: "3.0.1", TransformedInformation: "3.0.1", Purl: "pkg:npm/%40actions/core"}
+
+	got := collectInventory(reports.Report{
+		ID:      "pipeline",
+		Sources: map[string]*result.Source{"core": source},
+		Targets: map[string]*result.Target{
+			"dist": {SourceID: "other", Result: result.SUCCESS},
+			"docs": {Result: result.SUCCESS},
+		},
+	}, map[string][]uuid.UUID{"dist": {first}, "docs": {second}})
+
+	assert.ElementsMatch(t, []inventoryEntry{
+		{inventoryScope: inventoryScope{purl: "pkg:npm/%40actions/core", role: InventoryRoleAvailable, scmID: first}, version: "3.0.1"},
+		{inventoryScope: inventoryScope{purl: "pkg:npm/%40actions/core", role: InventoryRoleAvailable, scmID: second}, version: "3.0.1"},
+	}, got.entries, "a source no target reads is about every repository the pipeline changes, with no version in use")
+
+	got = collectInventory(reports.Report{
+		ID:      "pipeline",
+		Sources: map[string]*result.Source{"core": source},
+		Targets: map[string]*result.Target{"local": {Result: result.SUCCESS}},
+	}, map[string][]uuid.UUID{})
+
+	assert.Equal(t, []inventoryEntry{
+		{inventoryScope: inventoryScope{purl: "pkg:npm/%40actions/core", role: InventoryRoleAvailable, scmID: uuid.Nil}, version: "3.0.1"},
+	}, got.entries, "without any target scm, it stays without scm")
+}
+
 func TestCollectInventoryRejectsTargetText(t *testing.T) {
 	scm := uuid.New()
 	got := collectInventory(reports.Report{
@@ -309,8 +338,9 @@ func TestCollectInventory(t *testing.T) {
 		{inventoryScope: inventoryScope{purl: "pkg:docker/library/nginx", role: InventoryRoleInUse, scmID: scmB}, version: "1.27.3"},
 		// A failed source gives no available version, its targets still tell what is in use.
 		{inventoryScope: inventoryScope{purl: "pkg:docker/library/redis", role: InventoryRoleInUse, scmID: scmA}, version: "7.0.0"},
-		// A source feeding no target is recorded without scm.
-		{inventoryScope: inventoryScope{purl: "pkg:golang/example.com/orphan", role: InventoryRoleAvailable}, version: "3.4.5"},
+		// A source feeding no target is recorded in every scm the pipeline changes.
+		{inventoryScope: inventoryScope{purl: "pkg:golang/example.com/orphan", role: InventoryRoleAvailable, scmID: scmA}, version: "3.4.5"},
+		{inventoryScope: inventoryScope{purl: "pkg:golang/example.com/orphan", role: InventoryRoleAvailable, scmID: scmB}, version: "3.4.5"},
 	}
 
 	// Entries are sorted on the scm id, which is random, so they are compared as a set.

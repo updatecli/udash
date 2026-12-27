@@ -314,7 +314,9 @@ type reportInventory struct {
 // collectInventory lists the package versions a report found. Every source carrying a
 // purl gives:
 //   - an "available" entry with its version, see sourceVersion, for the scm of every
-//     target it feeds, or a single entry without scm when it feeds none
+//     target it feeds. A source feeding no target, such as one a shell target only
+//     depends on, is about the repositories the pipeline changes: its entry goes to
+//     the scm of every target of the report, or without scm when none has one
 //   - an "in_use" entry with the value found by each target it feeds, see
 //     targetVersion, for the scm of that target
 //
@@ -332,6 +334,14 @@ func collectInventory(report reports.Report, targetSCMs map[string][]uuid.UUID) 
 			targetsBySource[target.SourceID] = append(targetsBySource[target.SourceID], targetID)
 		}
 	}
+
+	// reportSCMs are the scms of every target of the report, sorted so that entries come
+	// in the same order whatever the map order.
+	reportSCMs := []uuid.UUID{}
+	for _, ids := range targetSCMs {
+		reportSCMs = appendUnique(reportSCMs, ids...)
+	}
+	slices.SortFunc(reportSCMs, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 
 	inventory := reportInventory{allPurls: true}
 	seen := map[inventoryEntry]bool{}
@@ -390,6 +400,9 @@ func collectInventory(report reports.Report, targetSCMs map[string][]uuid.UUID) 
 			}
 			scmIDs = appendUnique(scmIDs, targetSCMs[targetID]...)
 		}
+		if len(targetIDs) == 0 {
+			scmIDs = reportSCMs
+		}
 
 		found, prefix, suffix := sourceVersion(source)
 
@@ -426,9 +439,7 @@ func collectInventory(report reports.Report, targetSCMs map[string][]uuid.UUID) 
 	}
 	slices.SortFunc(inventory.complete, compareScopes)
 
-	for _, ids := range targetSCMs {
-		inventory.scmIDs = appendUnique(inventory.scmIDs, ids...)
-	}
+	inventory.scmIDs = reportSCMs
 
 	return inventory
 }
