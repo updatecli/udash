@@ -199,9 +199,10 @@ func requireScope(scope string) gin.HandlerFunc {
 	}
 }
 
-// rejectTokenAuth aborts the request when it authenticated with an Udash API token.
-// Minting a token must require an identity provider login, otherwise a leaked token
-// could be used to issue fresh ones and outlive its own revocation.
+// rejectTokenAuth aborts the request when it authenticated with an Udash API token,
+// for actions which must require an identity provider login. Minting a token is
+// one: otherwise a leaked token could issue fresh ones and outlive its own
+// revocation. Revoking another identity's tokens is another.
 func rejectTokenAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal, ok := principalFromContext(c)
@@ -211,7 +212,7 @@ func rejectTokenAuth() gin.HandlerFunc {
 		}
 
 		if principal.IsToken() {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{errMessageType: ErrTokenCannotMintToken})
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{errMessageType: ErrSignInRequired})
 			return
 		}
 

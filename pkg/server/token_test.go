@@ -296,8 +296,9 @@ func TestAPITokens(t *testing.T) {
 		status, _ = doJSON(t, http.MethodGet, admin.URL+"/api/v1beta1/tokens?all=true", adminToken, nil)
 		assert.Equal(t, http.StatusForbidden, status, "listing everybody's tokens requires signing in")
 
-		status, _ = doJSON(t, http.MethodDelete, admin.URL+"/api/v1beta1/tokens?subject=user-publisher", adminToken, nil)
+		status, body := doJSON(t, http.MethodDelete, admin.URL+"/api/v1beta1/tokens?subject=user-publisher", adminToken, nil)
 		assert.Equal(t, http.StatusForbidden, status, "revoking an identity's tokens requires signing in")
+		assert.Equal(t, ErrSignInRequired, body[errMessageType])
 
 		status, _ = doJSON(t, http.MethodDelete, admin.URL+"/api/v1beta1/tokens/"+victimID, adminToken, nil)
 		assert.Equal(t, http.StatusNotFound, status, "an administrator's token only reaches its own tokens")
