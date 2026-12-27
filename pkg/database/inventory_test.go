@@ -1595,6 +1595,92 @@ func TestInventory(t *testing.T) {
 		assert.Empty(t, inUseSCMs(t, "1.27.2"))
 	})
 
+	t.Run("a target resolving to an scm supersedes what was found without scm", func(t *testing.T) {
+		// usageSCMs lists, per role, the scm url of every usage of nginx by the pipeline
+		// "bump", "" for one without scm.
+		usageSCMs := func(t *testing.T, role string) []string {
+			t.Helper()
+			usages, _, err := SearchInventoryUsages(ctx, SearchInventoryUsagesParams{Purl: "pkg:docker/library/nginx", Role: role, PipelineID: "bump"})
+			require.NoError(t, err)
+			urls := []string{}
+			for _, u := range usages {
+				if u.SCM == nil {
+					urls = append(urls, "")
+					continue
+				}
+				urls = append(urls, u.SCM.URL)
+			}
+			return urls
+		}
+		withoutSCM := func(inUse string) reports.Report {
+			r := nginxReport("bump", "app", inUse, "1.27.3")
+			r.Targets["dockerfile"].Scm = result.SCM{}
+			return r
+		}
+		publish := func(t *testing.T, r reports.Report) {
+			t.Helper()
+			_, err := InsertReport(ctx, r, Publisher{})
+			require.NoError(t, err)
+		}
+		app := "https://example.com/app.git"
+
+		t.Run("stale usage without scm is pruned", func(t *testing.T) {
+			reset(t)
+
+			publish(t, withoutSCM("1.27.2"))
+			require.Equal(t, []string{""}, usageSCMs(t, InventoryRoleInUse))
+
+			publish(t, nginxReport("bump", "app", "1.27.2", "1.27.3"))
+			assert.Equal(t, []string{app}, usageSCMs(t, InventoryRoleInUse))
+			assert.Equal(t, []string{app}, usageSCMs(t, InventoryRoleAvailable))
+		})
+
+		t.Run("a target still without scm keeps its usage", func(t *testing.T) {
+			reset(t)
+
+			both := nginxReport("bump", "app", "1.27.2", "1.27.3")
+			local := *both.Targets["dockerfile"]
+			local.Scm = result.SCM{}
+			local.Information = "1.25.0"
+			both.Targets["local"] = &local
+
+			publish(t, both)
+			publish(t, both)
+			assert.ElementsMatch(t, []string{"", app}, usageSCMs(t, InventoryRoleInUse))
+		})
+
+		t.Run("a failed target keeps the usage without scm", func(t *testing.T) {
+			reset(t)
+
+			publish(t, withoutSCM("1.27.2"))
+			failed := nginxReport("bump", "app", "1.27.2", "1.27.3")
+			failed.Targets["dockerfile"].Result = result.FAILURE
+			publish(t, failed)
+			assert.Equal(t, []string{""}, usageSCMs(t, InventoryRoleInUse), "the failed report told nothing about what is in use")
+		})
+
+		t.Run("an older report without scm arriving late does not come back", func(t *testing.T) {
+			reset(t)
+
+			newerID, err := InsertReport(ctx, nginxReport("bump", "app", "1.27.2", "1.27.3"), Publisher{})
+			require.NoError(t, err)
+			var newerAt time.Time
+			require.NoError(t, DB.QueryRow(ctx, "SELECT created_at FROM pipelineReports WHERE id = $1", newerID).Scan(&newerAt))
+
+			// Only a stored report gets its inventory recorded.
+			olderID, err := InsertReport(ctx, nginxReport("unrelated", "unrelated", "9.9.0", "9.9.1"), Publisher{})
+			require.NoError(t, err)
+			tx, err := DB.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(ctx) }()
+			require.NoError(t, recordInventory(ctx, tx, uuid.MustParse(olderID), "bump", newerAt.Add(-time.Hour),
+				collectInventory(withoutSCM("1.25.0"), map[string][]uuid.UUID{})))
+			require.NoError(t, tx.Commit(ctx))
+
+			assert.Equal(t, []string{app}, usageSCMs(t, InventoryRoleInUse))
+		})
+	})
+
 	t.Run("a newer report only supersedes the scms it covers", func(t *testing.T) {
 		reset(t)
 

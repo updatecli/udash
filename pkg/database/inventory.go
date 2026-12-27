@@ -299,7 +299,8 @@ type reportInventory struct {
 	entries []inventoryEntry
 	// complete lists the scopes where every source and target of the package succeeded
 	// and reported a version. What the pipeline found there before and the report did
-	// not find again is superseded.
+	// not find again is superseded. It also lists the scope without scm of a package and
+	// role the report found every version of, none without scm.
 	complete []inventoryScope
 	// purls lists every purl the report's sources follow, whether they succeeded or not.
 	purls []string
@@ -432,9 +433,31 @@ func collectInventory(report reports.Report, targetSCMs map[string][]uuid.UUID) 
 		)
 	})
 
+	// settled tells, per purl and role, whether the report found every version of it,
+	// and whether any of them is without scm.
+	type settledState struct{ complete, withoutSCM bool }
+	settled := map[[2]string]settledState{}
 	for s, ok := range complete {
 		if ok {
 			inventory.complete = append(inventory.complete, s)
+		}
+
+		key := [2]string{s.purl, s.role}
+		state, found := settled[key]
+		settled[key] = settledState{
+			complete:   ok && (!found || state.complete),
+			withoutSCM: state.withoutSCM || s.scmID == uuid.Nil,
+		}
+	}
+
+	// A report which found every version of a package and role, none of them without
+	// scm, also tells that the pipeline has nothing left without scm there: what an
+	// earlier report found without scm, before its target resolved to an scm, is
+	// superseded. A target still without scm keeps that scope, as does a report which
+	// failed to find a version anywhere for the package and role.
+	for key, state := range settled {
+		if state.complete && !state.withoutSCM {
+			inventory.complete = append(inventory.complete, inventoryScope{purl: key[0], role: key[1], scmID: uuid.Nil})
 		}
 	}
 	slices.SortFunc(inventory.complete, compareScopes)
