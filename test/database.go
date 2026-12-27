@@ -16,7 +16,7 @@ func SetupDatabase(t *testing.T, ctx context.Context) (*postgres.PostgresContain
 	t.Helper()
 
 	postgresContainer, err := postgres.Run(ctx,
-		"postgres:17@sha256:1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a",
+		"postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57",
 		postgres.WithDatabase("udash"),
 		postgres.WithUsername("udash"),
 		postgres.WithPassword("password"),
