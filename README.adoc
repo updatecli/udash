@@ -92,10 +92,12 @@ server:
     # An unrecognised value stops the server rather than serving an open API.
     mode: "oidc"
     # visibility controls which endpoints require a token.
-    # "public" (the default) leaves the read endpoints open and requires
-    # authentication for anything that writes.
-    # "private" requires authentication everywhere.
-    visibility: "public"
+    # "private" (the default) requires authentication everywhere.
+    # "public" leaves the read endpoints open to anonymous visitors and requires
+    # authentication for anything that writes. The reads include the reports, the
+    # inventory (package versions and the repositories and pipelines using them)
+    # and the vulnerabilities affecting it.
+    visibility: "private"
     # oidc settings, used when mode is "oidc".
     # Tokens are verified locally against the issuer signing keys, so this mode
     # only accepts JWT access tokens.
@@ -145,6 +147,9 @@ server:
       resolver: "snapshot"
       # cacheTTL is how long a resolved permission is reused.
       cacheTTL: "60s"
+  # maxreportsize is the largest pipeline report accepted, in bytes. Every other
+  # request body is capped at 1 MiB.
+  maxreportsize: 33554432
 database:
   # uri defines the postgresql URI used to connect with its database
   uri: "postgres://udash:password@db:5432/udash?sslmode=disable"
@@ -205,6 +210,27 @@ configuration file, so the file always wins.
 * **UDASH_VULNERABILITY_OSV_ENABLED**: Set to `true` to ask osv.dev about the inventory
 * **UDASH_VULNERABILITY_OSV_URL**: The osv.dev API url
 * **UDASH_VULNERABILITY_OSV_TYPES**: Comma separated purl types asked about osv.dev, every type it knows about when unset
+
+==== Upgrading
+
+**Visibility.** Earlier versions defaulted `server.auth.visibility` to `public`. An instance which
+never set it now requires authentication for every read. One which sets `public` explicitly, as an
+earlier version of the example above did, keeps its reads open, and those now include the
+inventory and its vulnerabilities. Check the effective setting before upgrading, in the
+configuration file and, for the Helm chart, in `auth.visibility`.
+
+**Database schema.** The server migrates the schema at startup, and the inventory and
+vulnerabilities add migrations an older version does not know. Plan for it:
+
+* Stop every older instance before starting the new one, rather than rolling instances one at a
+  time. An older instance still running keeps accepting report deletions under its older rules,
+  and its deletion leaves behind the inventory usages of the deleted report.
+* An older version refuses to start on a database the new one migrated. Setting
+  `migrationdisabled: true` lets it start, but it does not maintain the inventory, which then goes
+  stale. Running the down migrations drops the inventory, the skip marks and the vulnerability
+  results.
+* To roll back without losing that state, take a database backup before upgrading and restore it.
+  Reports published after the backup are lost.
 
 ==== Data retention
 
