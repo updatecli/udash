@@ -13,7 +13,12 @@ import (
 	"github.com/auth0/go-jwt-middleware/v2/validator"
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/updatecli/udash/pkg/httpclient"
 )
+
+// jwksTimeout bounds how long fetching the issuer's discovery document or its
+// signing keys may take.
+const jwksTimeout = 30 * time.Second
 
 // We want this struct to be filled in with
 // our custom claims from the token.
@@ -64,7 +69,9 @@ func checkJWT(opts AuthOptions) (gin.HandlerFunc, error) {
 	if err != nil {
 		return nil, fmt.Errorf("parsing the issuer url: %w", err)
 	}
-	provider := jwks.NewCachingProvider(issuerURL, 5*time.Minute)
+	// The library's default client has no timeout, so an issuer which accepts the
+	// connection and never answers would hang every refresh of the signing keys.
+	provider := jwks.NewCachingProvider(issuerURL, 5*time.Minute, jwks.WithCustomClient(httpclient.New(jwksTimeout)))
 
 	// Set up the validator.
 	jwtValidator, err := validator.New(
