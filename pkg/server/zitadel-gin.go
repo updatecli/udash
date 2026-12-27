@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sirupsen/logrus"
 	"github.com/zitadel/zitadel-go/v3/pkg/authorization"
 	"github.com/zitadel/zitadel-go/v3/pkg/authorization/oauth"
 )
@@ -27,17 +28,26 @@ func (i *Interceptor[T]) RequireAuthorization(options ...authorization.CheckOpti
 	return func(c *gin.Context) {
 		authCtx, err := i.authorizer.CheckAuthorization(c.Request.Context(), c.GetHeader(authorization.HeaderName), options...)
 		if err != nil {
+			// The details may describe the identity provider, so they go to the logs
+			// and the caller gets a generic message.
+			logrus.Debugf("zitadel authorization failed: %s", err)
 			if errors.Is(err, &authorization.UnauthorizedErr{}) {
-				c.JSON(http.StatusUnauthorized, gin.H{errMessageType: err.Error()})
-				c.Abort()
+				c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{errMessageType: ErrUnauthenticated})
 				return
 			}
-			c.JSON(http.StatusForbidden, gin.H{errMessageType: err.Error()})
-			c.Abort()
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{errMessageType: ErrInsufficientPermission})
 			return
 		}
+		principal := i.principal(authCtx)
+		// Without a subject there is no identity to attribute to or to scope token
+		// management to, so the token is refused.
+		if principal.Subject == "" {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{errMessageType: ErrUnauthenticated})
+			return
+		}
+
 		c.Request = c.Request.WithContext(authorization.WithAuthContext(c.Request.Context(), authCtx))
-		setPrincipal(c, i.principal(authCtx))
+		setPrincipal(c, principal)
 		c.Next()
 	}
 }

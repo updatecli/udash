@@ -151,7 +151,7 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 
 	pipeline.POST("/reports", with(write, CreatePipelineReport)...)
 	pipeline.PUT("/reports/:id", with(write, UpdatePipelineReport)...)
-	pipeline.DELETE("/reports/:id", with(write, DeletePipelineReport)...)
+	pipeline.DELETE("/reports/:id", with(admin, DeletePipelineReport)...)
 
 	inventory := api.Group("/inventory")
 
