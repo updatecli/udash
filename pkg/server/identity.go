@@ -199,6 +199,26 @@ func requireScope(scope string) gin.HandlerFunc {
 	}
 }
 
+// requireTokenScope aborts the request when it authenticated with an Udash API token
+// which may not perform the given action. A request signed in with the identity
+// provider carries no scopes and is left to the permission checks.
+func requireTokenScope(scope string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		principal, ok := principalFromContext(c)
+		if !ok {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{errMessageType: ErrUnauthenticated})
+			return
+		}
+
+		if principal.IsToken() && !principal.HasScope(scope) {
+			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{errMessageType: ErrInsufficientScope})
+			return
+		}
+
+		c.Next()
+	}
+}
+
 // rejectTokenAuth aborts the request when it authenticated with an Udash API token,
 // for actions which must require an identity provider login. Minting a token is
 // one: otherwise a leaked token could issue fresh ones and outlive its own
