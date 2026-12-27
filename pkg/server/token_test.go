@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/updatecli/udash/pkg/database"
@@ -306,6 +307,30 @@ func TestAPITokens(t *testing.T) {
 		// Signed in, the same administrator may.
 		status, _ = doJSON(t, http.MethodGet, admin.URL+"/api/v1beta1/tokens?all=true", "session", nil)
 		assert.Equal(t, http.StatusOK, status)
+	})
+
+	t.Run("a read-only token cannot triage", func(t *testing.T) {
+		srv := tokenTestServer(t, publisher)
+
+		token := func(scopes ...string) string {
+			status, created := doJSON(t, http.MethodPost, srv.URL+"/api/v1beta1/tokens", "session", map[string]any{"name": "triage", "scopes": scopes})
+			require.Equal(t, http.StatusCreated, status)
+			return created["token"].(string)
+		}
+		readOnly, readWrite := token(ScopeReportsRead), token(ScopeReportsWrite)
+
+		skip := map[string]any{"skipped": true}
+		missing := srv.URL + "/api/v1beta1/inventory/packages/" + uuid.NewString()
+
+		status, _ := doJSON(t, http.MethodPatch, missing, readOnly, skip)
+		assert.Equal(t, http.StatusForbidden, status, "skipping a package version")
+		status, _ = doJSON(t, http.MethodPut, srv.URL+"/api/v1beta1/pipeline/actions/ack", readOnly, map[string]any{})
+		assert.Equal(t, http.StatusForbidden, status, "acknowledging an action")
+
+		status, _ = doJSON(t, http.MethodPatch, missing, readWrite, skip)
+		assert.Equal(t, http.StatusNotFound, status, "a token allowed to change things gets through")
+		status, _ = doJSON(t, http.MethodPatch, missing, "session", skip)
+		assert.Equal(t, http.StatusNotFound, status, "a signed-in identity is left to the permission check")
 	})
 
 	t.Run("unauthenticated requests are refused", func(t *testing.T) {

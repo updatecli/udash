@@ -119,7 +119,9 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 			read = append(read, auth)
 		}
 		// An acknowledgement changes what every viewer sees, so it needs a signed-in viewer.
-		ack = append(ack, auth, requirePermission(PermissionViewer))
+		// Through an API token it also needs the scope to change things: a read-only
+		// token must not move what everybody else sees.
+		ack = append(ack, auth, requirePermission(PermissionViewer), requireTokenScope(ScopeReportsWrite))
 		// Publishing needs the permission to, and a token granted the scope to.
 		write = append(write, auth, requireScope(ScopeReportsWrite))
 		// Deleting what every viewer relies on is kept for administrators.
