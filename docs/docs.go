@@ -738,7 +738,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Limit the number of reports returned, default is 100",
+                        "description": "Limit the number of reports returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },
@@ -863,7 +863,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Limit the number of reports returned, default is 100",
+                        "description": "Limit the number of reports returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },
@@ -953,7 +953,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Limit the number of reports returned, default is 100",
+                        "description": "Limit the number of reports returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },
@@ -1049,7 +1049,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Limit the number of labels returned, default is 100",
+                        "description": "Limit the number of labels returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },
@@ -1166,7 +1166,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Limit the number of reports returned, default is 100",
+                        "description": "Limit the number of reports returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },
@@ -1266,7 +1266,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Limit the number of reports returned, default is 100",
+                        "description": "Limit the number of reports returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },
@@ -1481,7 +1481,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Limit the number of reports returned, default is 100",
+                        "description": "Limit the number of reports returned, default and maximum is 1000",
                         "name": "limit",
                         "in": "query"
                     },

@@ -68,7 +68,34 @@ func getPaginationParamFromURLQuery(c *gin.Context) (int, int, error) {
 		page = 1
 	}
 
-	return limit, page, nil
+	return capLimit(limit), page, nil
+}
+
+// capLimit turns an unset limit into the largest page a request may ask for.
+//
+// The database returns every matching row for a limit lower than one, which its
+// internal callers rely on. A request reaching the API must never get that: on a
+// public instance anybody could make the server load a whole table. The cap is the
+// maximum page size rather than the documented default of 100 because several
+// pickers of the frontend send no limit and expect the full list back.
+func capLimit(limit int) int {
+	if limit < 1 {
+		return maxPaginationLimit
+	}
+	return limit
+}
+
+// checkPageLimit validates the limit of a JSON search body and caps an unset one,
+// in place. It answers 400 and returns false when the limit is out of range.
+func checkPageLimit(c *gin.Context, limit *int) bool {
+	if *limit < 0 || *limit > maxPaginationLimit {
+		c.JSON(http.StatusBadRequest, DefaultResponseModel{
+			Err: fmt.Sprintf("%s: limit must be between 0 and %d", ErrInvalidPaginationParams, maxPaginationLimit),
+		})
+		return false
+	}
+	*limit = capLimit(*limit)
+	return true
 }
 
 // validateTimeRangeParams checks a start_time and end_time pair before it reaches the
