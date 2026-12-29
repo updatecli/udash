@@ -80,6 +80,18 @@ func repositoryList(list []string) ([]string, error) {
 	return urls, nil
 }
 
+// ValidateRepositories reports why a filter would refuse a list of repository urls, or
+// ignore some of it.
+func ValidateRepositories(list []string) error {
+	for _, url := range list {
+		if strings.TrimSpace(url) == "" {
+			return fmt.Errorf("%w: empty repository url", ErrInvalidParameter)
+		}
+	}
+	_, err := repositoryList(list)
+	return err
+}
+
 // inventoryScmCondition returns the condition keeping the inventory usages of any of
 // the scms, or of any branch of the repositories, on the "u" usage alias. "none" (or
 // "null", "nil") keeps the usages of pipelines running without scm, on top of the other

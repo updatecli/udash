@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -360,5 +361,66 @@ func TestGarbageCollect(t *testing.T) {
 		require.NoError(t, rows.Err())
 
 		assert.Equal(t, []string{"https://example.com/expired-recently", "https://example.com/still-running"}, urls)
+	})
+
+	t.Run("deletes the notifications about what no rule matches anymore", func(t *testing.T) {
+		old := now.AddDate(-1, 0, -1)
+		require.NoError(t, AddNotificationDeliveries(ctx, "rule", []string{"mail"}, []string{"merged", "open"}, old))
+		// The open pull request was told about long ago, and still matches.
+		require.NoError(t, RecordNotificationSent(ctx, "rule", "mail", []string{"open"}, old))
+		require.NoError(t, AddNotificationDeliveries(ctx, "rule", []string{"mail"}, []string{"open"}, now))
+
+		run, err := GarbageCollect(ctx, GCParams{MaxHistoryDays: maxHistoryDays, BatchSize: 5000})
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), run.NotificationDeliveries)
+
+		deliveries, err := ListNotificationDeliveries(ctx, "rule", []string{"merged", "open"})
+		require.NoError(t, err)
+		require.Len(t, deliveries, 1)
+		assert.Equal(t, "open", deliveries[0].Key)
+		assert.True(t, deliveries[0].Sent)
+	})
+
+	t.Run("keeps the notifications for a year, however short the retention", func(t *testing.T) {
+		require.NoError(t, AddNotificationDeliveries(ctx, "seldom", []string{"mail"}, []string{"monthly"}, now.AddDate(0, -11, 0)))
+		require.NoError(t, AddNotificationDeliveries(ctx, "seldom", []string{"mail"}, []string{"other"}, now))
+
+		run, err := GarbageCollect(ctx, GCParams{MaxHistoryDays: 1, BatchSize: 5000})
+		require.NoError(t, err)
+		assert.Zero(t, run.NotificationDeliveries)
+	})
+
+	t.Run("keeps the notifications about what can match again", func(t *testing.T) {
+		old := now.AddDate(-1, 0, -1)
+		const reported, acknowledged, gone = "https://example.com/reported", "https://example.com/acknowledged", "https://example.com/gone"
+		long := "https://example.com/" + strings.Repeat("long", 500)
+		keys := []string{reported, acknowledged, gone, NotificationURLKey(long)}
+		require.NoError(t, AddNotificationDeliveries(ctx, "again", []string{"mail"}, keys, old))
+		// The latest one is kept, although nothing else is about it.
+		require.NoError(t, AddNotificationDeliveries(ctx, "again", []string{"mail"}, []string{"2026-01-01T09:00"}, old.Add(time.Hour)))
+		keys = append(keys, "2026-01-01T09:00")
+		_, err := InsertReport(ctx, reports.Report{
+			ID: "again", Name: "again", PipelineID: "again", Result: result.SUCCESS,
+			Actions: map[string]*reports.Action{"default": {Title: "Bump", Link: reported}, "long": {Title: "Bump", Link: long}},
+		}, Publisher{})
+		require.NoError(t, err)
+		require.NoError(t, AcknowledgeAction(ctx, acknowledged, now.AddDate(0, 0, 10), result.SUCCESS, ""))
+
+		params := GCParams{MaxHistoryDays: maxHistoryDays, BatchSize: 5000, DryRun: true}
+		dry, err := GarbageCollect(ctx, params)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), dry.NotificationDeliveries)
+		params.DryRun = false
+		run, err := GarbageCollect(ctx, params)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), run.NotificationDeliveries)
+
+		deliveries, err := ListNotificationDeliveries(ctx, "again", keys)
+		require.NoError(t, err)
+		kept := []string{}
+		for _, d := range deliveries {
+			kept = append(kept, d.Key)
+		}
+		assert.ElementsMatch(t, []string{reported, acknowledged, NotificationURLKey(long), "2026-01-01T09:00"}, kept)
 	})
 }
