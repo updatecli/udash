@@ -57,11 +57,11 @@ func (r Result) String() string {
 // logged and never stops it, the next one simply tries again.
 func Run(ctx context.Context, o Options) {
 	if !o.Enabled() {
-		logrus.Debugf("notifications disabled, set notification.rules to enable them")
+		logrus.Debugf("notifications disabled, set notification.channels to enable them")
 		return
 	}
 
-	logrus.Infof("notifications enabled with %s, evaluated every %s", text.Plural(len(o.rules), "rule"), o.Interval)
+	logrus.Infof("notifications enabled with %s configured, evaluated every %s along with the ones of the API", text.Plural(len(o.rules), "rule"), o.Interval)
 
 	// The timer is only reset once an evaluation is over, so that a slow one does not queue
 	// another right behind it, as a ticker would.
@@ -75,7 +75,7 @@ func Run(ctx context.Context, o Options) {
 		case <-timer.C:
 			result, err := RunOnce(ctx, o)
 			switch {
-			case errors.Is(err, database.ErrNotificationLocked):
+			case errors.Is(err, database.ErrNotificationLocked), errors.Is(err, ErrNoRule):
 				logrus.Debugf("notifications skipped: %s", err)
 			case err != nil && ctx.Err() == nil:
 				logrus.Errorf("notifications failed: %s", err)
@@ -102,7 +102,7 @@ func RunOnce(ctx context.Context, o Options) (Result, error) {
 func evaluate(ctx context.Context, o Options, clock func() time.Time) (Result, error) {
 	result := Result{}
 	if !o.Enabled() {
-		return result, ErrNoRule
+		return result, ErrNoChannel
 	}
 
 	unlock, err := database.LockNotifications(ctx)
@@ -111,7 +111,18 @@ func evaluate(ctx context.Context, o Options, clock func() time.Time) (Result, e
 	}
 	defer unlock()
 
+	// The rules of the configuration file run even when the API rules cannot be read.
 	errs := []error{}
+	if err := database.CleanNotificationRules(ctx); err != nil {
+		errs = append(errs, err)
+	}
+
+	o, err = o.withStoredRules(ctx)
+	if err != nil {
+		errs = append(errs, err)
+	} else if len(o.rules) == 0 && len(errs) == 0 {
+		return result, ErrNoRule
+	}
 	for _, r := range o.rules {
 		if ctx.Err() != nil {
 			errs = append(errs, ctx.Err())
@@ -129,8 +140,33 @@ func (o Options) rememberedSince(now time.Time) time.Time {
 	return now.Add(-max(ruleMemory, 2*o.Interval))
 }
 
+// channel returns the channel called name, set to the recipients of the rule if it has some.
+func (r rule) channel(o Options, name string) Channel {
+	if c, found := r.addressed[name]; found {
+		return c
+	}
+	return o.channels[name]
+}
+
+// current tells whether the rule is still up to date. An API rule can be changed or deleted while
+// other rules are evaluated. The next evaluation then uses the new version.
+func (r rule) current(ctx context.Context) (bool, error) {
+	if r.id == nil {
+		return true, nil
+	}
+	current, err := database.IsNotificationRuleCurrent(ctx, *r.id, r.savedAt)
+	if err == nil && !current {
+		logrus.Infof("notification rule %q was changed or deleted, leaving it to the next evaluation", r.name)
+	}
+	return current, err
+}
+
 // run evaluates a single rule.
 func (r rule) run(ctx context.Context, o Options, clock func() time.Time, result *Result) error {
+	if current, err := r.current(ctx); err != nil || !current {
+		return err
+	}
+
 	now := clock()
 	matched, err := r.trigger.Items(ctx, now)
 	if err != nil {
@@ -138,7 +174,7 @@ func (r rule) run(ctx context.Context, o Options, clock func() time.Time, result
 	}
 	items, _ := splitMuted(matched)
 
-	known, err := database.GetNotificationRuleHash(ctx, r.name, o.rememberedSince(now))
+	known, evaluatedAt, err := database.GetNotificationRuleState(ctx, r.key, o.rememberedSince(now))
 	if err != nil {
 		return err
 	}
@@ -150,19 +186,23 @@ func (r rule) run(ctx context.Context, o Options, clock func() time.Time, result
 	}
 	toRecord, muted := splitMuted(recorded)
 	keys := itemKeys(toRecord)
-	resumed, err := r.resumed(ctx, keys, o.rememberedSince(now))
-	if err != nil {
-		return err
-	}
 
-	if err := database.MuteNotificationDeliveries(ctx, r.name, r.channels, itemKeys(muted), now); err != nil {
+	if err := database.MuteNotificationDeliveries(ctx, r.key, r.channels, itemKeys(muted), now); err != nil {
 		return err
 	}
 
 	if known != r.hash {
 		// What the rule matches already is not news. Sending it would flood the channels
 		// every time a rule is added or changed.
-		if err := database.StartNotificationRule(ctx, r.name, r.hash, r.channels, keys, now, o.rememberedSince(now)); err != nil {
+		resumed, err := r.resumed(ctx, toRecord, evaluatedAt, o.rememberedSince(now))
+		if err != nil {
+			return err
+		}
+		due := r.dueKeys(toRecord, evaluatedAt, o.rememberedSince(now))
+		if err := database.AddNotificationDeliveries(ctx, r.key, r.channels, due, now); err != nil {
+			return err
+		}
+		if err := database.StartNotificationRule(ctx, r.key, r.hash, r.channels, keys, now, o.rememberedSince(now)); err != nil {
 			return err
 		}
 		skipped := r.countSkipped(keys, resumed)
@@ -170,15 +210,15 @@ func (r rule) run(ctx context.Context, o Options, clock func() time.Time, result
 			r.name, text.Plural(skipped, "item"))
 		result.Skipped += skipped
 	} else {
-		if err := database.AddNotificationDeliveries(ctx, r.name, r.channels, keys, now); err != nil {
+		if err := database.AddNotificationDeliveries(ctx, r.key, r.channels, keys, now); err != nil {
 			return err
 		}
-		if err := database.KeepNotificationRule(ctx, r.name, now); err != nil {
+		if err := database.KeepNotificationRule(ctx, r.key, now); err != nil {
 			return err
 		}
 	}
 
-	pending, err := r.pending(ctx, items, now)
+	pending, err := r.pending(ctx, items, now, nil)
 	if err != nil {
 		return err
 	}
@@ -188,7 +228,7 @@ func (r rule) run(ctx context.Context, o Options, clock func() time.Time, result
 		if len(pending[name]) == 0 {
 			continue
 		}
-		if err := r.tell(ctx, name, o.channels[name], pending[name], clock, result); err != nil {
+		if err := r.tell(ctx, name, r.channel(o, name), pending[name], clock, result); err != nil {
 			errs = append(errs, fmt.Errorf("channel %q: %w", name, err))
 		}
 	}
@@ -223,17 +263,46 @@ func (r rule) withBacklog(ctx context.Context, matched []Item) ([]Item, error) {
 // target is a channel to tell about a key.
 type target struct{ channel, key string }
 
-// resumed returns what is still sent when the rule starts with another definition: the
-// messages waiting for another attempt since the given time, see StartNotificationRule.
-func (r rule) resumed(ctx context.Context, keys []string, since time.Time) (map[target]bool, error) {
-	deliveries, err := database.ListNotificationDeliveries(ctx, r.name, keys)
+// dueKeys returns the keys of what became due while the rule existed, but after it was last
+// evaluated, such as a digest scheduled right before the rule changed. evaluatedAt is zero for a
+// rule never evaluated, or so long ago that it starts anew, see ruleMemory.
+func (r rule) dueKeys(items []Item, evaluatedAt, rememberedSince time.Time) []string {
+	since := evaluatedAt
+	if since.IsZero() && r.createdAt.After(rememberedSince) {
+		since = r.createdAt
+	}
+	keys := []string{}
+	if since.IsZero() {
+		return keys
+	}
+	for _, item := range items {
+		if item.Due.After(since) {
+			keys = append(keys, item.Key)
+		}
+	}
+	return keys
+}
+
+// resumed returns what is still sent when the rule starts with another definition: what became
+// due since it was last evaluated, and what failed since the given time, see
+// StartNotificationRule.
+func (r rule) resumed(ctx context.Context, items []Item, evaluatedAt, since time.Time) (map[target]bool, error) {
+	deliveries, err := database.ListNotificationDeliveries(ctx, r.key, itemKeys(items))
 	if err != nil {
 		return nil, err
 	}
 
 	resumed := map[target]bool{}
+	for _, key := range r.dueKeys(items, evaluatedAt, since) {
+		for _, channel := range r.channels {
+			resumed[target{channel, key}] = true
+		}
+	}
 	for _, d := range deliveries {
-		if !d.Sent && d.Attempts < maxAttempts && !d.UpdatedAt.Before(since.UTC()) && slices.Contains(r.channels, d.Channel) {
+		switch {
+		case d.Sent:
+			delete(resumed, target{d.Channel, d.Key})
+		case !d.UpdatedAt.Before(since.UTC()) && slices.Contains(r.channels, d.Channel):
 			resumed[target{d.Channel, d.Key}] = true
 		}
 	}
@@ -259,15 +328,19 @@ type pendingItem struct {
 }
 
 // pending returns the items each channel must be told about at now. An item without any
-// delivery recorded is one of them.
-func (r rule) pending(ctx context.Context, items []Item, now time.Time) (map[string][]pendingItem, error) {
-	deliveries, err := database.ListNotificationDeliveries(ctx, r.name, itemKeys(items))
+// delivery recorded is one of them. The failures of the resumed ones do not count, which is
+// how a preview tells what starting the rule would reset.
+func (r rule) pending(ctx context.Context, items []Item, now time.Time, resumed map[target]bool) (map[string][]pendingItem, error) {
+	deliveries, err := database.ListNotificationDeliveries(ctx, r.key, itemKeys(items))
 	if err != nil {
 		return nil, err
 	}
 
 	waiting, attempts := map[target]bool{}, map[target]int{}
 	for _, d := range deliveries {
+		if resumed[target{d.Channel, d.Key}] {
+			continue
+		}
 		attempts[target{d.Channel, d.Key}] = d.Attempts
 		waiting[target{d.Channel, d.Key}] = d.Sent || d.Attempts >= maxAttempts || d.NextAttemptAt.After(now.UTC())
 	}
@@ -342,6 +415,9 @@ func (r rule) tell(ctx context.Context, name string, channel Channel, items []pe
 		for _, item := range items[:n] {
 			keys = append(keys, item.Key)
 		}
+		if current, err := r.current(ctx); err != nil || !current {
+			return err
+		}
 		if err := r.tellOne(ctx, name, channel, m, keys, clock, result); err != nil {
 			return err
 		}
@@ -369,14 +445,14 @@ func (r rule) tellOne(ctx context.Context, name string, channel Channel, m *Mess
 
 	if err != nil {
 		result.Failed++
-		return errors.Join(err, database.RecordNotificationFailure(recordCtx, r.name, name, keys,
+		return errors.Join(err, database.RecordNotificationFailure(recordCtx, r.key, name, keys,
 			err.Error(), clock(), minRetryDelay, maxRetryDelay))
 	}
 
 	if m != nil {
 		result.Sent++
 	}
-	return database.RecordNotificationSent(recordCtx, r.name, name, keys, clock())
+	return database.RecordNotificationSent(recordCtx, r.key, name, keys, clock())
 }
 
 // send sends m. Once ctx is done, it still leaves the channel stopGrace to answer.

@@ -66,6 +66,8 @@ func (f *fakeTrigger) Items(context.Context, time.Time) ([]Item, error) {
 	return items, f.err
 }
 
+func (f *fakeTrigger) Settings() any { return nil }
+
 func (f *fakeTrigger) Message(_ context.Context, items []Item, _ time.Time) (*Message, error) {
 	if f.empty {
 		return nil, nil
@@ -115,13 +117,13 @@ func TestEvaluate(t *testing.T) {
 	}
 	setup := func(t *testing.T, keys ...string) *fixture {
 		t.Helper()
-		_, err := database.DB.Exec(ctx, "TRUNCATE notification_rules, notification_deliveries, pipelineReports, labels")
+		_, err := database.DB.Exec(ctx, "TRUNCATE notification_rules, notification_deliveries, notification_api_rules, pipelineReports, labels")
 		require.NoError(t, err)
 		f := &fixture{a: &fakeChannel{}, b: &fakeChannel{}, trigger: &fakeTrigger{keys: keys}}
 		f.o = Options{
-			Rules:    []RuleOptions{{}},
+			Channels: []ChannelOptions{{}},
 			channels: map[string]Channel{"a": f.a, "b": f.b},
-			rules:    []rule{{name: "r", kind: "fake", channels: []string{"a", "b"}, hash: "1", trigger: f.trigger}},
+			rules:    []rule{{key: "r", name: "r", kind: "fake", channels: []string{"a", "b"}, hash: "1", trigger: f.trigger}},
 		}
 		return f
 	}
@@ -274,7 +276,7 @@ func TestEvaluate(t *testing.T) {
 		assert.Equal(t, Result{Skipped: 1}, run(t, f))
 
 		other := f.o
-		other.rules = []rule{{name: "other", hash: "1", channels: []string{"a"}, trigger: &fakeTrigger{}}}
+		other.rules = []rule{{key: "other", name: "other", hash: "1", channels: []string{"a"}, trigger: &fakeTrigger{}}}
 		_, err := evaluate(ctx, other, clock)
 		require.NoError(t, err)
 		start := now
@@ -291,7 +293,7 @@ func TestEvaluate(t *testing.T) {
 
 	t.Run("a failing rule does not stop the others", func(t *testing.T) {
 		f := setup(t)
-		f.o.rules = append([]rule{{name: "broken", hash: "1", channels: []string{"a"}, trigger: &fakeTrigger{err: errors.New("broken")}}}, f.o.rules...)
+		f.o.rules = append([]rule{{key: "broken", name: "broken", hash: "1", channels: []string{"a"}, trigger: &fakeTrigger{err: errors.New("broken")}}}, f.o.rules...)
 		_, err := evaluate(ctx, f.o, clock)
 		require.ErrorContains(t, err, "broken")
 		f.trigger.keys = []string{"x"}
@@ -368,9 +370,6 @@ func TestEvaluate(t *testing.T) {
 		f.o.rules[0].hash = "2"
 		f.trigger.keys = []string{"x", "known"}
 
-		// The preview follows the actual time.
-		_, err = database.DB.Exec(ctx, "UPDATE notification_deliveries SET next_attempt_at = created_at - interval '1 hour'")
-		require.NoError(t, err)
 		preview := strings.Builder{}
 		require.NoError(t, Preview(ctx, f.o, &preview))
 		assert.Contains(t, preview.String(), "1 item it already matches would not be sent")

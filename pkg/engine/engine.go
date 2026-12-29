@@ -77,6 +77,7 @@ func (e *Engine) Start() error {
 	s := server.Server{
 		Options: e.Options.Server,
 	}
+	s.Options.Notification = e.Options.Notification
 
 	err := s.Run(ctx)
 
@@ -174,9 +175,10 @@ func (e *Engine) connectForNotifications(ctx context.Context) error {
 		return fmt.Errorf("notification options: %w", err)
 	}
 
-	// Checked before connecting, so missing rules are reported as such.
+	// Checked before connecting, so missing channels are reported as such. The rules can
+	// also be in the database.
 	if !e.Options.Notification.Enabled() {
-		return notification.ErrNoRule
+		return notification.ErrNoChannel
 	}
 
 	if err := database.Connect(ctx, e.Options.Database); err != nil {
@@ -185,11 +187,12 @@ func (e *Engine) connectForNotifications(ctx context.Context) error {
 	return nil
 }
 
-// TestNotificationChannel sends a test message to a channel. It needs no database.
-func (e *Engine) TestNotificationChannel(ctx context.Context, channel string) error {
+// TestNotificationChannel sends a test message to a channel. The recipients, if any, replace its
+// own. It needs no database.
+func (e *Engine) TestNotificationChannel(ctx context.Context, channel string, recipients []string) error {
 	if err := e.Options.Notification.Init(); err != nil {
 		return fmt.Errorf("notification options: %w", err)
 	}
 
-	return notification.SendTest(ctx, e.Options.Notification, channel)
+	return notification.SendTest(ctx, e.Options.Notification, channel, recipients)
 }

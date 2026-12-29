@@ -12,11 +12,13 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/updatecli/udash/pkg/engine"
+	"github.com/updatecli/udash/pkg/notification"
 )
 
 var (
 	notificationDryRun  bool
 	notificationChannel string
+	notificationTo      []string
 
 	notificationCmd = &cobra.Command{
 		Use:   "notification",
@@ -28,9 +30,9 @@ var (
 		Short: "evaluates the notification rules once",
 		Long: `Evaluates the notification rules once, and sends what their channels were not told yet.
 
-The server already does so every notification.interval once a rule is configured. What a
-new or changed rule already matches is never sent. --dry-run prints the messages, without
-sending nor recording anything.`,
+The server already does so every notification.interval once a channel is configured. The
+rules come from the configuration file and from the API. What a new or changed rule already
+matches is never sent. --dry-run prints the messages without sending or recording anything.`,
 		Run: func(cmd *cobra.Command, args []string) {
 			cobra.CheckErr(runNotification(cmd))
 		},
@@ -48,6 +50,7 @@ sending nor recording anything.`,
 func init() {
 	notificationRunCmd.Flags().BoolVar(&notificationDryRun, "dry-run", false, "print what would be sent, without sending anything")
 	notificationTestCmd.Flags().StringVar(&notificationChannel, "channel", "", "name of the channel to send the test message to")
+	notificationTestCmd.Flags().StringSliceVar(&notificationTo, "to", nil, "email addresses to send to, in place of the channel's own")
 	cobra.CheckErr(notificationTestCmd.MarkFlagRequired("channel"))
 
 	notificationCmd.AddCommand(notificationRunCmd, notificationTestCmd)
@@ -88,11 +91,24 @@ func runNotification(cmd *cobra.Command) error {
 	}
 
 	if notificationDryRun {
-		return e.PreviewNotifications(ctx, cmd.OutOrStdout())
+		return withoutRule(e.PreviewNotifications(ctx, cmd.OutOrStdout()))
 	}
 
 	result, err := e.Notify(ctx)
+	if errors.Is(err, notification.ErrNoRule) {
+		return withoutRule(err)
+	}
 	fmt.Printf("Notifications: %s\n", result)
+	return err
+}
+
+// withoutRule logs a missing rule instead of failing. Rules come and go from the API, so a
+// scheduled job must not fail when there are none.
+func withoutRule(err error) error {
+	if errors.Is(err, notification.ErrNoRule) {
+		logrus.Infof("nothing to send: %s", err)
+		return nil
+	}
 	return err
 }
 
@@ -102,7 +118,7 @@ func runNotificationTest(cmd *cobra.Command) error {
 		return err
 	}
 
-	if err := e.TestNotificationChannel(cmd.Context(), notificationChannel); err != nil {
+	if err := e.TestNotificationChannel(cmd.Context(), notificationChannel, notificationTo); err != nil {
 		return err
 	}
 	fmt.Printf("Test message sent to %q\n", notificationChannel)

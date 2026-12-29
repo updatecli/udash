@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/updatecli/udash/docs"
+	"github.com/updatecli/udash/pkg/notification"
 )
 
 // TestSwaggerMatchesRoutes checks that the swagger documentation matches the served routes.
@@ -36,7 +37,7 @@ func TestSwaggerMatchesRoutes(t *testing.T) {
 	engine, err := newGinEngine(context.Background(), Options{})
 	require.NoError(t, err)
 	withAuth := gin.New()
-	registerAPIRoutes(withAuth.Group(APIPrefix), fakeIdentityAuth(Principal{}), VisibilityPublic)
+	registerAPIRoutes(withAuth.Group(APIPrefix), fakeIdentityAuth(Principal{}), VisibilityPublic, notification.Options{})
 
 	param := regexp.MustCompile(`:([^/]+)`)
 	served := map[string]bool{}

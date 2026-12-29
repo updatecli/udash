@@ -33,6 +33,9 @@ func serveSMTP(conn net.Conn) string {
 		if err != nil {
 			return data.String()
 		}
+		if strings.Contains(line, "slow") {
+			time.Sleep(100 * time.Millisecond)
+		}
 		if strings.HasPrefix(line, "RCPT") && strings.Contains(line, "gone") {
 			reply("550 5.1.1 user unknown")
 			continue
@@ -129,6 +132,29 @@ func TestChannel(t *testing.T) {
 			}
 			require.NoError(t, l.Close())
 		}
+	})
+
+	t.Run("each address gets its own time", func(t *testing.T) {
+		c, l := newChannel(t)
+		recipients := []string{}
+		for i := range 10 {
+			recipients = append(recipients, fmt.Sprintf("slow%d@example.com", i))
+		}
+		c, err := c.(*Channel).WithRecipients(recipients)
+		require.NoError(t, err)
+		// Enough for a few of them only.
+		c.(*Channel).commandTimeout = 500 * time.Millisecond
+		got := make(chan string, 1)
+		go func() {
+			conn, err := l.Accept()
+			if err != nil {
+				got <- ""
+				return
+			}
+			got <- serveSMTP(conn)
+		}()
+		require.NoError(t, c.Send(context.Background(), channeltest.Message))
+		assert.Contains(t, <-got, "Subject: Subject")
 	})
 
 	t.Run("gives up on a server which never answers", func(t *testing.T) {

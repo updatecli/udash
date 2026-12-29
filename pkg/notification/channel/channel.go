@@ -51,6 +51,14 @@ type Slow interface {
 	Timeout() time.Duration
 }
 
+// Addressed is a Channel whose messages go to a list of recipients, which a rule can replace.
+type Addressed interface {
+	// HasRecipients tells whether the channel has recipients of its own.
+	HasRecipients() bool
+	// WithRecipients returns a copy of the channel for other recipients.
+	WithRecipients(recipients []string) (Channel, error)
+}
+
 // NewWebhookClient returns a client which reports a redirection as an answer, rather than
 // following it to somewhere the configuration does not name.
 func NewWebhookClient() *http.Client {

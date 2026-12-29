@@ -63,20 +63,20 @@ func LockNotifications(ctx context.Context) (func(), error) {
 	return holdAdvisoryLock(ctx, notificationLockKey, "notification", ErrNotificationLocked)
 }
 
-// GetNotificationRuleHash returns the definition hash recorded for a rule, empty when the
-// rule was not evaluated since then.
-func GetNotificationRuleHash(ctx context.Context, rule string, since time.Time) (string, error) {
-	hash := ""
-	err := DB.QueryRow(ctx, "SELECT definition_hash FROM notification_rules WHERE name = $1 AND updated_at >= $2", rule, since.UTC()).Scan(&hash)
+// GetNotificationRuleState returns the definition hash recorded for a rule and when it was last
+// evaluated, both empty when it was not evaluated since the given time.
+func GetNotificationRuleState(ctx context.Context, rule string, since time.Time) (hash string, evaluatedAt time.Time, err error) {
+	err = DB.QueryRow(ctx, "SELECT definition_hash, updated_at FROM notification_rules WHERE name = $1 AND updated_at >= $2", rule, since.UTC()).Scan(&hash, &evaluatedAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("reading notification rule %q: %w", rule, err)
+		return "", time.Time{}, fmt.Errorf("reading notification rule %q: %w", rule, err)
 	}
-	return hash, nil
+	return hash, evaluatedAt, nil
 }
 
 // StartNotificationRule records the definition of a rule, and marks the keys it already
-// matches as needing no message. The deliveries still waiting for another attempt are sent,
-// unless they were left aside since before the given time, along with their rule or channel.
+// matches as needing no message. The deliveries which failed are tried again from scratch,
+// since the change can be what fixes them, unless they were left aside since before the given
+// time, along with their rule or channel.
 func StartNotificationRule(ctx context.Context, rule, hash string, channels, keys []string, at, since time.Time) error {
 	at = at.UTC()
 	return pgx.BeginFunc(ctx, DB, func(tx pgx.Tx) error {
@@ -86,6 +86,13 @@ SELECT $1, c, k, $4, $4, $4, $4 FROM unnest($2::text[]) AS c CROSS JOIN unnest($
 ON CONFLICT (rule, channel, key) DO UPDATE SET sent_at = EXCLUDED.sent_at, updated_at = EXCLUDED.updated_at
 WHERE d.sent_at IS NULL AND d.updated_at < $5`, rule, channels, keys, at, since.UTC()); err != nil {
 			return fmt.Errorf("recording what notification rule %q already matches: %w", rule, err)
+		}
+
+		if _, err := tx.Exec(ctx, `
+UPDATE notification_deliveries SET attempts = 0, next_attempt_at = $4
+WHERE rule = $1 AND channel = ANY($2::text[]) AND key = ANY($3::text[]) AND sent_at IS NULL`,
+			rule, channels, keys, at); err != nil {
+			return fmt.Errorf("resetting the failures of notification rule %q: %w", rule, err)
 		}
 
 		if _, err := tx.Exec(ctx, `

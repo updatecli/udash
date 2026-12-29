@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,7 +39,9 @@ type Spec struct {
 // Trigger lists the open pull requests and the failing pipelines on a schedule.
 type Trigger struct {
 	trigger.Context
-	schedule     cron.Schedule
+	schedule cron.Schedule
+	// expression is the schedule as configured, with single spaces.
+	expression   string
 	location     *time.Location
 	labels       map[string]string
 	repositories []string
@@ -93,6 +96,7 @@ func New(raw map[string]any, c trigger.Context) (trigger.Trigger, error) {
 	return &Trigger{
 		Context:      c,
 		schedule:     schedule,
+		expression:   strings.Join(strings.Fields(settings.Schedule), " "),
 		location:     location,
 		labels:       labels,
 		repositories: repositories,
@@ -137,6 +141,16 @@ func lastScheduled(schedule cron.Schedule, now time.Time) time.Time {
 	return time.Time{}
 }
 
+func (t *Trigger) Settings() any {
+	return struct {
+		Schedule     string
+		Timezone     string
+		Labels       map[string]string `json:",omitempty"`
+		Repositories []string          `json:",omitempty"`
+		SendEmpty    bool
+	}{t.expression, t.location.String(), t.labels, slices.Sorted(slices.Values(t.repositories)), t.sendEmpty}
+}
+
 // Items returns the last scheduled time, so that a digest missed while the server was down
 // is sent once it is back, and only the last one.
 func (t *Trigger) Items(_ context.Context, now time.Time) ([]trigger.Item, error) {
@@ -160,7 +174,25 @@ func (t *Trigger) Items(_ context.Context, now time.Time) ([]trigger.Item, error
 	if key == "" {
 		return nil, nil
 	}
-	return []trigger.Item{{Key: key}}, nil
+	due, err := time.ParseInLocation(layout, key, t.location)
+	if err != nil {
+		return nil, err
+	}
+	if first := due.Add(-time.Hour); first.Format(layout) == key {
+		// The digest is due the first of the two times when daylight saving ends.
+		due = first
+	} else if local := due.Format(layout); local != key {
+		// The time does not exist when daylight saving starts: the digest is due when the
+		// clock jumps over it, which is right after or right before the time Go picked.
+		start, end := due.ZoneBounds()
+		if local < key {
+			due = end
+		} else {
+			due = start
+		}
+	}
+	// The same local time in another timezone is another digest.
+	return []trigger.Item{{Key: key + " " + t.location.String(), Due: due}}, nil
 }
 
 func (t *Trigger) Message(ctx context.Context, _ []trigger.Item, now time.Time) (*channel.Message, error) {

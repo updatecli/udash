@@ -75,6 +75,14 @@ func New(raw map[string]any, c trigger.Context) (trigger.Trigger, error) {
 	}, nil
 }
 
+func (t *Trigger) Settings() any {
+	return struct {
+		Labels       map[string]string `json:",omitempty"`
+		Repositories []string          `json:",omitempty"`
+		Results      []string          `json:",omitempty"`
+	}{t.labels, slices.Sorted(slices.Values(t.repositories)), slices.Sorted(slices.Values(t.results))}
+}
+
 // Items lists the pull requests of the last days.
 func (t *Trigger) Items(ctx context.Context, _ time.Time) ([]trigger.Item, error) {
 	return t.search(ctx, trigger.SearchDays)

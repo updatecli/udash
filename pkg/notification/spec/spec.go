@@ -3,17 +3,26 @@ package spec
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/go-viper/mapstructure/v2"
 )
 
 // Decode reads spec into out, a pointer to the settings of a kind. It refuses the
-// settings which out does not have, so that a misspelled one is not silently ignored.
+// settings which out does not have, so that a misspelled one is not silently ignored. It also
+// refuses settings without a value: an empty filter would select everything.
 func Decode(spec map[string]any, out any) error {
+	for _, name := range slices.Sorted(maps.Keys(spec)) {
+		if spec[name] == nil {
+			return fmt.Errorf("invalid spec: %s has no value, set one or remove it", name)
+		}
+	}
+
 	decoder, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		ErrorUnused: true,
 		Result:      out,

@@ -29,6 +29,9 @@ const (
 	acceptTimeout = 5 * time.Minute
 	// quitTimeout is how long the server has to answer once the message is accepted.
 	quitTimeout = 5 * time.Second
+	// recipientTimeout is what each recipient adds to the time the server has before the
+	// message itself. Some servers are slow to check an address.
+	recipientTimeout = 10 * time.Second
 )
 
 // Spec holds the settings of the channel.
@@ -37,7 +40,8 @@ type Spec struct {
 	// when the server offers it.
 	Host string
 	From string
-	To   []string
+	// To lists the recipients, unless the rules set their own.
+	To []string
 	// Helo is the name Udash gives itself to the server, the name of the host by default.
 	// Some servers want a full domain name.
 	Helo string
@@ -58,9 +62,14 @@ type Channel struct {
 	helo string
 	from *mail.Address
 	to   []*mail.Address
+	// commandTimeout is how long the server has to answer a command.
+	commandTimeout time.Duration
 }
 
-var _ channel.Slow = (*Channel)(nil)
+var (
+	_ channel.Slow      = (*Channel)(nil)
+	_ channel.Addressed = (*Channel)(nil)
+)
 
 // New builds a channel from its spec.
 func New(raw map[string]any) (channel.Channel, error) {
@@ -81,16 +90,9 @@ func New(raw map[string]any) (channel.Channel, error) {
 	if err != nil {
 		return nil, fmt.Errorf("from %q is not an email address: %w", settings.From, err)
 	}
-	if len(settings.To) == 0 {
-		return nil, errors.New("to must list at least one email address")
-	}
-	recipients := make([]*mail.Address, 0, len(settings.To))
-	for _, to := range settings.To {
-		recipient, err := mail.ParseAddress(to)
-		if err != nil {
-			return nil, fmt.Errorf("to %q is not an email address: %w", to, err)
-		}
-		recipients = append(recipients, recipient)
+	recipients, err := parseRecipients(settings.To)
+	if err != nil {
+		return nil, fmt.Errorf("to: %w", err)
 	}
 
 	if strings.ContainsAny(settings.Helo, " \t\r\n") {
@@ -113,17 +115,50 @@ func New(raw map[string]any) (channel.Channel, error) {
 		return nil, errors.New("username and password must be set together")
 	}
 
-	c := &Channel{addr: settings.Host, host: host, helo: helo, from: from, to: recipients}
+	c := &Channel{addr: settings.Host, host: host, helo: helo, from: from, to: recipients, commandTimeout: channel.SendTimeout}
 	if settings.Username != "" {
 		c.auth = smtp.PlainAuth("", settings.Username, password, host)
 	}
 	return c, nil
 }
 
+func parseRecipients(list []string) ([]*mail.Address, error) {
+	recipients := make([]*mail.Address, 0, len(list))
+	for _, address := range list {
+		recipient, err := mail.ParseAddress(address)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an email address: %w", address, err)
+		}
+		recipients = append(recipients, recipient)
+	}
+	return recipients, nil
+}
+
+// HasRecipients tells whether the channel has recipients of its own.
+func (c *Channel) HasRecipients() bool {
+	return len(c.to) > 0
+}
+
+// WithRecipients returns a copy of the channel for other recipients.
+func (c *Channel) WithRecipients(list []string) (channel.Channel, error) {
+	recipients, err := parseRecipients(list)
+	if err != nil {
+		return nil, err
+	}
+	other := *c
+	other.to = recipients
+	return &other, nil
+}
+
 // Timeout leaves a server the time to scan a message before accepting it. Giving up on one
 // which accepts it in the end would send it again.
 func (c *Channel) Timeout() time.Duration {
-	return channel.SendTimeout + acceptTimeout
+	return c.envelopeTimeout() + acceptTimeout
+}
+
+// envelopeTimeout is how long the server has to take everything but the message itself.
+func (c *Channel) envelopeTimeout() time.Duration {
+	return channel.SendTimeout + time.Duration(len(c.to))*recipientTimeout
 }
 
 // Send does not rely on notify, whose email service can neither be interrupted nor time
@@ -137,6 +172,10 @@ func (c *Channel) Send(ctx context.Context, m channel.Message) error {
 }
 
 func (c *Channel) send(ctx context.Context, m channel.Message) error {
+	if len(c.to) == 0 {
+		return errors.New("no recipient")
+	}
+
 	dialer := net.Dialer{Timeout: channel.SendTimeout}
 	conn, err := dialer.DialContext(ctx, "tcp", c.addr)
 	if err != nil {
@@ -147,7 +186,17 @@ func (c *Channel) send(ctx context.Context, m channel.Message) error {
 	// Closing the connection is what interrupts the exchange once ctx is done.
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 
-	if err := conn.SetDeadline(time.Now().Add(channel.SendTimeout)); err != nil {
+	// Every step gets its own time, so that a long list of recipients does not use it all up.
+	// A limit still covers the steps together.
+	envelopeDeadline := time.Now().Add(c.envelopeTimeout())
+	extend := func() error {
+		deadline := time.Now().Add(c.commandTimeout)
+		if deadline.After(envelopeDeadline) {
+			deadline = envelopeDeadline
+		}
+		return conn.SetDeadline(deadline)
+	}
+	if err := extend(); err != nil {
 		return err
 	}
 
@@ -179,6 +228,9 @@ func (c *Channel) send(ctx context.Context, m channel.Message) error {
 	}
 	refused := []error{}
 	for _, to := range c.to {
+		if err := extend(); err != nil {
+			return err
+		}
 		err := client.Rcpt(to.Address)
 		if err == nil {
 			continue
@@ -201,6 +253,9 @@ func (c *Channel) send(ctx context.Context, m channel.Message) error {
 		logrus.Warnf("notification email: %s", channel.CleanError(err))
 	}
 
+	if err := extend(); err != nil {
+		return err
+	}
 	w, err := client.Data()
 	if err != nil {
 		return fmt.Errorf("sending the email: %w", err)

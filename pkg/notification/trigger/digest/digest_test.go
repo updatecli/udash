@@ -52,7 +52,29 @@ func TestDaylightSaving(t *testing.T) {
 			items, err := digest.Items(context.Background(), now)
 			require.NoError(t, err)
 			require.Len(t, items, 1)
-			assert.Equal(t, tt.want, items[0].Key)
+			assert.Equal(t, tt.want+" "+tt.timezone, items[0].Key)
+			assert.False(t, items[0].Due.After(now))
+		})
+	}
+}
+
+func TestDue(t *testing.T) {
+	for _, tt := range []struct{ name, timezone, now, want string }{
+		{"an ordinary day", "Europe/Brussels", "2026-12-28T10:00:00Z", "2026-12-28T01:30:00Z"},
+		{"a repeated time", "Europe/Brussels", "2026-10-25T03:00:00Z", "2026-10-25T00:30:00Z"},
+		{"a skipped time", "Europe/Brussels", "2027-03-28T03:00:00Z", "2027-03-28T01:00:00Z"},
+		{"a repeated time overseas", "America/New_York", "2026-11-01T12:00:00Z", "2026-11-01T07:30:00Z"},
+		{"a skipped time overseas", "America/New_York", "2026-03-08T07:32:00Z", "2026-03-08T07:00:00Z"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			digest, err := New(map[string]any{"schedule": "30 2 * * *", "timezone": tt.timezone}, trigger.Context{})
+			require.NoError(t, err)
+			now, err := time.Parse(time.RFC3339, tt.now)
+			require.NoError(t, err)
+			items, err := digest.Items(context.Background(), now)
+			require.NoError(t, err)
+			require.Len(t, items, 1)
+			assert.Equal(t, tt.want, items[0].Due.UTC().Format(time.RFC3339))
 		})
 	}
 }

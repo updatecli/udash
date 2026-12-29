@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/updatecli/udash/pkg/notification"
 )
 
 // TestAPIRouteGuards checks which routes require authentication for each auth setup.
@@ -61,6 +62,11 @@ func TestAPIRouteGuards(t *testing.T) {
 		{http.MethodDelete, "/tokens/:id", "token"},
 		{http.MethodDelete, "/tokens", "token"},
 		{http.MethodGet, "/whoami", "token"},
+		{http.MethodGet, "/notifications/channels", "token"},
+		{http.MethodGet, "/notifications/rules", "token"},
+		{http.MethodPost, "/notifications/rules", "token"},
+		{http.MethodPut, "/notifications/rules/:id", "token"},
+		{http.MethodDelete, "/notifications/rules/:id", "token"},
 	}
 
 	cases := []struct {
@@ -86,7 +92,7 @@ func TestAPIRouteGuards(t *testing.T) {
 			if tc.auth {
 				auth = fakeIdentityAuth(Principal{Subject: "user-admin", Permission: PermissionAdmin})
 			}
-			registerAPIRoutes(r.Group(APIPrefix), auth, tc.visibility)
+			registerAPIRoutes(r.Group(APIPrefix), auth, tc.visibility, notification.Options{})
 
 			want := map[string]bool{}
 			for _, rt := range routes {

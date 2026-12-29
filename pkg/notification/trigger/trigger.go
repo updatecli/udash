@@ -30,6 +30,9 @@ type Item struct {
 	// Muted tells the item needs no message, now nor later, such as a pull request
 	// somebody acknowledged before the channels were told about it.
 	Muted bool
+	// Due is when the item became worth telling, if known. A rule which was created or
+	// evaluated before then tells about it, even when it changed in between.
+	Due time.Time
 }
 
 // Trigger decides what is worth telling.
@@ -40,6 +43,9 @@ type Trigger interface {
 	// Message describes items, which a channel was not told about yet. It returns nil
 	// when they need no message after all.
 	Message(ctx context.Context, items []Item, now time.Time) (*channel.Message, error)
+	// Settings returns what the trigger matches and when, ready to be marshaled as JSON. The
+	// rule counts as changed when it does, so it is the same however the spec writes it.
+	Settings() any
 }
 
 // Backlogger is a Trigger whose Items leave out what is too old, although it can match again

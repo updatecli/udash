@@ -125,6 +125,16 @@ notification:
 		return channel("email", spec)
 	}
 
+	mailWithoutTo := ChannelOptions{Name: "mail", Kind: "email", Spec: map[string]any{"host": "smtp.example.com:587", "from": "a@example.com"}}
+	withRecipients := func(c ChannelOptions, recipients ...string) Options {
+		return Options{Channels: []ChannelOptions{c},
+			Rules: []RuleOptions{{Name: "r", Kind: "pullrequest", Channels: []string{c.Name}, Recipients: recipients}}}
+	}
+	manyRecipients := []string{}
+	for i := range maxRecipients + 1 {
+		manyRecipients = append(manyRecipients, fmt.Sprintf("a%d@example.com", i))
+	}
+
 	for _, tt := range []struct {
 		name string
 		o    Options
@@ -137,7 +147,7 @@ notification:
 		{"an unknown channel kind", channel("pigeon", nil), `unknown kind "pigeon", expected one of discord, email, matrix, mattermost, slack, teams, webhook`},
 		{"a channel defined twice", Options{Channels: []ChannelOptions{webhook, webhook}}, "defined twice"},
 		{"an unknown rule kind", Options{Rules: []RuleOptions{{Name: "r", Kind: "monitor"}}}, "expected one of digest, pullrequest"},
-		{"a rule without channel", Options{Rules: []RuleOptions{{Name: "r", Kind: "digest"}}}, "has no channel"},
+		{"a rule without channel", Options{Rules: []RuleOptions{{Name: "r", Kind: "digest"}}}, "no channel set"},
 		{"a rule with an unknown channel", Options{Rules: []RuleOptions{{Name: "r", Kind: "digest", Channels: []string{"x"}}}}, `"x" is not defined`},
 		{"a misspelled setting", channel("webhook", map[string]any{"url": "https://example.com", "urll": "x"}), "urll"},
 		{"a webhook without url", channel("webhook", nil), "one of url, urlEnv or urlFile is required"},
@@ -160,6 +170,12 @@ notification:
 		{"an interval as schedule", digest(map[string]any{"schedule": "@every 1h"}), "@every"},
 		{"a schedule which never happens", digest(map[string]any{"schedule": "0 0 30 2 *"}), "never happens"},
 		{"an unknown timezone", digest(map[string]any{"schedule": "@daily", "timezone": "Mars/Base"}), "timezone"},
+		{"a rule named like one of the API", Options{Channels: []ChannelOptions{webhook}, Rules: []RuleOptions{{Name: "api:x", Kind: "pullrequest", Channels: []string{"hook"}}}}, "cannot start with"},
+		{"recipients without email channel", withRecipients(webhook, "a@example.com"), "only for email channels"},
+		{"an email channel left without recipient", withRecipients(mailWithoutTo), "needs recipients"},
+		{"a bad recipient of a rule", withRecipients(mailWithoutTo, "nobody"), "not an email address"},
+		{"too many recipients", withRecipients(mailWithoutTo, manyRecipients...), "at most 50 recipients"},
+		{"a filter without value", pullRequest(map[string]any{"labels": nil}), "labels has no value"},
 		{"an empty label", pullRequest(map[string]any{"labels": []any{"=x"}}), "key=value"},
 		{"a label listed twice", pullRequest(map[string]any{"labels": []any{"a=1", "a=2"}}), "listed twice"},
 		{"an unknown result", pullRequest(map[string]any{"results": []any{"failed"}}), "unknown result"},
@@ -200,6 +216,18 @@ notification:
 		daily := hash(digest(map[string]any{"schedule": "@daily", "sendEmpty": true}))
 		assert.Equal(t, daily, hash(digest(map[string]any{"sendEmpty": true, "schedule": "@daily"})))
 		assert.NotEqual(t, daily, hash(digest(map[string]any{"schedule": "@weekly", "sendEmpty": true})))
+
+		// The frontend and the API do not write a rule the same way.
+		assert.Equal(t, hash(digest(map[string]any{"schedule": "0 9 * * 1", "labels": []any{}, "sendEmpty": false})),
+			hash(digest(map[string]any{"Schedule": " 0 9  * * 1", "timezone": "UTC"})))
+		assert.NotEqual(t, hash(digest(map[string]any{"schedule": "@daily"})),
+			hash(digest(map[string]any{"schedule": "@daily", "timezone": "Europe/Brussels"})))
+		assert.Equal(t, hash(pullRequest(nil)), hash(pullRequest(map[string]any{"labels": []any{}, "repositories": []any{}, "results": []any{}})))
+		for _, filter := range []map[string]any{
+			{"labels": []any{"a=1"}}, {"repositories": []any{"https://example.com/a"}}, {"results": []any{"✔"}},
+		} {
+			assert.NotEqual(t, hash(pullRequest(nil)), hash(pullRequest(filter)))
+		}
 	})
 }
 

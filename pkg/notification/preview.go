@@ -2,27 +2,33 @@ package notification
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"time"
 
 	"github.com/updatecli/udash/pkg/database"
+	"github.com/updatecli/udash/pkg/notification/channel"
 	"github.com/updatecli/udash/pkg/notification/text"
 )
 
 // Preview writes to w what RunOnce would send, without sending nor recording anything.
 func Preview(ctx context.Context, o Options, w io.Writer) error {
 	if !o.Enabled() {
-		return ErrNoRule
+		return ErrNoChannel
 	}
 
+	o, invalid := o.withStoredRules(ctx)
+	if invalid == nil && len(o.rules) == 0 {
+		return ErrNoRule
+	}
 	for _, r := range o.rules {
 		if err := r.preview(ctx, o, w); err != nil {
-			return fmt.Errorf("rule %q: %w", r.name, err)
+			return errors.Join(invalid, fmt.Errorf("rule %q: %w", r.name, err))
 		}
 	}
-	return nil
+	return invalid
 }
 
 func (r rule) preview(ctx context.Context, o Options, w io.Writer) error {
@@ -33,12 +39,7 @@ func (r rule) preview(ctx context.Context, o Options, w io.Writer) error {
 	}
 	items, _ := splitMuted(matched)
 
-	known, err := database.GetNotificationRuleHash(ctx, r.name, o.rememberedSince(now))
-	if err != nil {
-		return err
-	}
-
-	pending, err := r.pending(ctx, items, now)
+	known, evaluatedAt, err := database.GetNotificationRuleState(ctx, r.key, o.rememberedSince(now))
 	if err != nil {
 		return err
 	}
@@ -50,12 +51,16 @@ func (r rule) preview(ctx context.Context, o Options, w io.Writer) error {
 		}
 		unmuted, _ := splitMuted(all)
 		keys := itemKeys(unmuted)
-		resumed, err := r.resumed(ctx, keys, o.rememberedSince(now))
+		resumed, err := r.resumed(ctx, unmuted, evaluatedAt, o.rememberedSince(now))
 		if err != nil {
 			return err
 		}
 		if _, err := fmt.Fprintf(w, "Rule %q is new or changed: %s it already matches would not be sent.\n",
 			r.name, text.Plural(r.countSkipped(keys, resumed), "item")); err != nil {
+			return err
+		}
+		pending, err := r.pending(ctx, items, now, resumed)
+		if err != nil {
 			return err
 		}
 		for name := range pending {
@@ -73,9 +78,13 @@ func (r rule) preview(ctx context.Context, o Options, w io.Writer) error {
 		for _, item := range items {
 			examples = append(examples, pendingItem{Item: item})
 		}
-		return r.print(ctx, w, "Example message", o.channels[r.channels[0]], examples, now)
+		return r.print(ctx, w, "Example message", r.channel(o, r.channels[0]), examples, now)
 	}
 
+	pending, err := r.pending(ctx, items, now, nil)
+	if err != nil {
+		return err
+	}
 	return r.printPending(ctx, o, w, pending, now)
 }
 
@@ -87,7 +96,7 @@ func (r rule) printPending(ctx context.Context, o Options, w io.Writer, pending 
 			}
 			continue
 		}
-		if err := r.print(ctx, w, fmt.Sprintf("Rule %q would send to %q", r.name, name), o.channels[name], pending[name], now); err != nil {
+		if err := r.print(ctx, w, fmt.Sprintf("Rule %q would send to %q", r.name, name), r.channel(o, name), pending[name], now); err != nil {
 			return err
 		}
 	}
@@ -113,14 +122,29 @@ func (r rule) print(ctx context.Context, w io.Writer, title string, channel Chan
 	return nil
 }
 
-// SendTest sends a test message to the channel called name.
-func SendTest(ctx context.Context, o Options, name string) error {
-	channel, found := o.channels[name]
+// SendTest sends a test message to the channel called name. The recipients, if any, replace its
+// own.
+func SendTest(ctx context.Context, o Options, name string, recipients []string) error {
+	c, found := o.channels[name]
 	if !found {
 		return fmt.Errorf("notification channel %q is not defined", name)
 	}
 
-	return send(ctx, channel, Message{
+	addressed, ok := c.(channel.Addressed)
+	switch {
+	case len(recipients) > 0 && !ok:
+		return fmt.Errorf("notification channel %q does not take recipients", name)
+	case len(recipients) > 0:
+		other, err := addressed.WithRecipients(recipients)
+		if err != nil {
+			return err
+		}
+		c = other
+	case ok && !addressed.HasRecipients():
+		return fmt.Errorf("notification channel %q has no recipient, name one with --to", name)
+	}
+
+	return send(ctx, c, Message{
 		Rule:    "test",
 		Kind:    "test",
 		Subject: "Udash test message",

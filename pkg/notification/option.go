@@ -12,6 +12,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/updatecli/udash/pkg/database"
+	"github.com/updatecli/udash/pkg/notification/channel"
 	"github.com/updatecli/udash/pkg/notification/channel/discord"
 	"github.com/updatecli/udash/pkg/notification/channel/email"
 	"github.com/updatecli/udash/pkg/notification/channel/matrix"
@@ -30,6 +33,8 @@ const (
 	DefaultInterval = 5 * time.Minute
 	// MinInterval prevents the server from evaluating the rules in a tight loop.
 	MinInterval = time.Minute
+	// maxRecipients is the most recipients a rule can set.
+	maxRecipients = 50
 )
 
 // Options holds the notification settings.
@@ -41,7 +46,8 @@ type Options struct {
 	BaseURL string
 	// Channels lists where messages can be sent.
 	Channels []ChannelOptions
-	// Rules lists what to send, and to which channels. Without any, nothing is sent.
+	// Rules lists what to send, and to which channels. The API can add others, but never
+	// changes these.
 	Rules []RuleOptions
 
 	channels map[string]Channel
@@ -68,6 +74,8 @@ type RuleOptions struct {
 	Kind string
 	// Channels lists the names of the channels to tell.
 	Channels []string
+	// Recipients lists the email addresses that replace those of the email channels.
+	Recipients []string
 	// Spec holds the settings of that kind.
 	Spec map[string]any
 	// Unknown gets every other setting of the configuration, which Init refuses.
@@ -76,12 +84,20 @@ type RuleOptions struct {
 
 // rule is a rule ready to be evaluated.
 type rule struct {
+	// key is what the database knows the rule as.
+	key      string
 	name     string
 	kind     string
 	channels []string
+	// addressed holds the channels which send to the recipients of the rule.
+	addressed map[string]Channel
 	// hash changes along with the configuration of the rule.
 	hash    string
 	trigger Trigger
+	// These are only set on a rule managed from the API.
+	id        *uuid.UUID
+	createdAt time.Time
+	savedAt   time.Time
 }
 
 // channelKinds lists how to build each kind of channel from its spec.
@@ -178,51 +194,104 @@ func (o *Options) initRules() error {
 			return fmt.Errorf("notification rule %q is defined twice", r.Name)
 		}
 		names[r.Name] = true
-		if err := refuseUnknown(r.Unknown); err != nil {
-			return fmt.Errorf("notification rule %q: %w", r.Name, err)
+		if strings.HasPrefix(r.Name, database.NotificationAPIRulePrefix) {
+			return fmt.Errorf("notification rule %q: a name cannot start with %q", r.Name, database.NotificationAPIRulePrefix)
 		}
 
-		build, found := triggerKinds[r.Kind]
-		if !found {
-			return fmt.Errorf("notification rule %q: %w", r.Name, unknownKind(r.Kind, triggerKinds))
-		}
-
-		if len(r.Channels) == 0 {
-			return fmt.Errorf("notification rule %q has no channel", r.Name)
-		}
-		for _, name := range r.Channels {
-			if _, found := o.channels[name]; !found {
-				return fmt.Errorf("notification rule %q: channel %q is not defined", r.Name, name)
-			}
-		}
-		channels := slices.Compact(slices.Sorted(slices.Values(r.Channels)))
-
-		trigger, err := build(r.Spec, trigger.Context{BaseURL: o.BaseURL})
+		built, err := o.buildRule(r)
 		if err != nil {
 			return fmt.Errorf("notification rule %q: %w", r.Name, err)
 		}
-
-		// Marshaling a map sorts its keys, so the same settings always give the same hash.
-		definition, err := json.Marshal([]any{r.Kind, channels, r.Spec})
-		if err != nil {
-			return fmt.Errorf("notification rule %q: %w", r.Name, err)
-		}
-		hash := sha256.Sum256(definition)
-
-		o.rules = append(o.rules, rule{
-			name:     r.Name,
-			kind:     r.Kind,
-			channels: channels,
-			hash:     hex.EncodeToString(hash[:]),
-			trigger:  trigger,
-		})
+		o.rules = append(o.rules, built)
 	}
 	return nil
 }
 
-// Enabled reports whether anything is ever sent.
+// buildRule makes a rule ready to be evaluated. Its channels must be built already.
+func (o Options) buildRule(r RuleOptions) (rule, error) {
+	if err := refuseUnknown(r.Unknown); err != nil {
+		return rule{}, err
+	}
+
+	build, found := triggerKinds[r.Kind]
+	if !found {
+		return rule{}, unknownKind(r.Kind, triggerKinds)
+	}
+
+	if len(r.Channels) == 0 {
+		return rule{}, errors.New("no channel set")
+	}
+	for _, name := range r.Channels {
+		if _, found := o.channels[name]; !found {
+			return rule{}, fmt.Errorf("channel %q is not defined", name)
+		}
+	}
+	channels := slices.Compact(slices.Sorted(slices.Values(r.Channels)))
+
+	recipients := slices.Compact(slices.Sorted(slices.Values(r.Recipients)))
+	addressed, err := o.addressChannels(channels, recipients)
+	if err != nil {
+		return rule{}, err
+	}
+
+	trigger, err := build(r.Spec, trigger.Context{BaseURL: o.BaseURL})
+	if err != nil {
+		return rule{}, err
+	}
+
+	// Marshaling a map sorts its keys, so the same settings always give the same hash.
+	definition, err := json.Marshal([]any{r.Kind, channels, recipients, trigger.Settings()})
+	if err != nil {
+		return rule{}, err
+	}
+	hash := sha256.Sum256(definition)
+
+	return rule{
+		key:       r.Name,
+		name:      r.Name,
+		kind:      r.Kind,
+		channels:  channels,
+		addressed: addressed,
+		hash:      hex.EncodeToString(hash[:]),
+		trigger:   trigger,
+	}, nil
+}
+
+// addressChannels returns copies of the email channels of a rule, set to its own recipients. The
+// original channels do not change, since other rules use them.
+func (o Options) addressChannels(channels, recipients []string) (map[string]Channel, error) {
+	if len(recipients) > maxRecipients {
+		return nil, fmt.Errorf("at most %d recipients, got %d", maxRecipients, len(recipients))
+	}
+
+	addressed := map[string]Channel{}
+	for _, name := range channels {
+		c, ok := o.channels[name].(channel.Addressed)
+		if !ok {
+			continue
+		}
+		if len(recipients) == 0 {
+			if !c.HasRecipients() {
+				return nil, fmt.Errorf("channel %q has no recipient, so the rule needs recipients", name)
+			}
+			continue
+		}
+		other, err := c.WithRecipients(recipients)
+		if err != nil {
+			return nil, fmt.Errorf("recipients: %w", err)
+		}
+		addressed[name] = other
+	}
+	if len(recipients) > 0 && len(addressed) == 0 {
+		return nil, errors.New("recipients are only for email channels, and the rule has none")
+	}
+	return addressed, nil
+}
+
+// Enabled reports whether anything can be sent. The rules can come from the API at any time,
+// but the channels only come from the configuration.
 func (o Options) Enabled() bool {
-	return len(o.Rules) > 0
+	return len(o.Channels) > 0
 }
 
 // refuseUnknown reports the settings which are not known. Ignoring a filter set out of the
@@ -244,5 +313,9 @@ func unknownKind[T any](kind string, kinds map[string]T) error {
 	return fmt.Errorf("unknown kind %q, expected one of %s", kind, valid)
 }
 
-// ErrNoRule is returned when notifications are requested without any rule.
-var ErrNoRule = errors.New("no notification rule configured, set notification.rules")
+var (
+	// ErrNoChannel is returned when notifications are requested without any channel.
+	ErrNoChannel = errors.New("no notification channel configured, set notification.channels")
+	// ErrNoRule is returned when notifications are requested without any rule.
+	ErrNoRule = errors.New("no notification rule, set notification.rules or add one from the API")
+)
