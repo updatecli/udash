@@ -215,6 +215,15 @@ vulnerability:
       # types lists the purl types sent, such as [golang, npm, pypi]. Empty sends
       # every type osv.dev supports. A type osv.dev does not support is refused.
       types: []
+notification:
+  # interval is the time between two evaluations of the rules, see "Notifications".
+  interval: "5m"
+  # baseURL is the url of the frontend, which messages link to. Optional.
+  baseURL: "https://udash.example.com"
+  # channels lists where messages can be sent, and rules what to send there. Nothing is
+  # sent without any rule.
+  channels: []
+  rules: []
 ```
 
 **Environment**
@@ -240,6 +249,8 @@ configuration file, so the file always wins.
 * **UDASH_VULNERABILITY_OSV_ENABLED**: Set to `true` to send the inventory to osv.dev
 * **UDASH_VULNERABILITY_OSV_URL**: The osv.dev API url
 * **UDASH_VULNERABILITY_OSV_TYPES**: Comma separated purl types sent to osv.dev, every type it supports when unset
+* **UDASH_NOTIFICATION_INTERVAL**: Time between two evaluations of the notification rules, such as `5m`
+* **UDASH_NOTIFICATION_BASE_URL**: URL of the frontend, which notifications link to
 
 ==== Upgrading
 
@@ -251,8 +262,8 @@ above did, still lets anonymous visitors read, and they can now also read the in
 vulnerabilities. Before upgrading, check the setting in the configuration file and, for the Helm
 chart, in `auth.visibility`.
 
-**Database schema.** The server migrates the schema at startup, and the inventory and
-vulnerabilities add migrations that older versions do not know:
+**Database schema.** The server migrates the schema at startup, and the inventory, vulnerabilities
+and notifications add migrations that older versions do not know:
 
 * Stop every older instance before starting the new one, rather than rolling instances one at a
   time. An older instance still running accepts report deletions under its old rules, and leaves
@@ -261,7 +272,8 @@ vulnerabilities add migrations that older versions do not know:
   inventory usages.
 * An older version refuses to start on a database the new one migrated. With
   `migrationdisabled: true` it starts, but it does not update the inventory, which goes stale.
-  Running the down migrations drops the inventory, the skip marks and the vulnerability results.
+  Running the down migrations drops the inventory, the skip marks, the vulnerability results and
+  the record of the notifications sent.
 * To roll back, restore a database backup taken before the upgrade. That backup has no inventory,
   so restoring it loses the inventory, the skip marks, the vulnerability results and every report
   published after the upgrade. If you may need that data later, also back up the upgraded database.
@@ -327,6 +339,143 @@ now excluded. If such a package version is covered again later, it is scanned as
 Disabling a scanner keeps all of its data.
 
 The garbage collector deletes advisories that no package version links to anymore.
+
+==== Notifications
+
+Udash can tell people about pull requests as they open, and send them a periodic digest. A rule
+says what to send, and to which channels. Both are configured with a `kind` and its `spec`, as in
+an Updatecli manifest. Nothing is sent without any rule, and a change needs a restart.
+
+```yaml
+notification:
+  baseURL: "https://udash.example.com"
+  channels:
+    - name: platform-mail
+      kind: email
+      spec:
+        host: "smtp.example.com:587"
+        from: "udash@example.com"
+        to: ["platform@example.com"]
+        username: "udash"
+        passwordEnv: "SMTP_PASSWORD"
+    - name: ops-room
+      kind: matrix
+      spec:
+        homeserver: "https://matrix.example.com"
+        userID: "@udash:example.com"
+        roomID: "!abc:example.com"
+        accessTokenFile: "/etc/udash/secrets/matrix"
+    - name: team-slack
+      kind: slack
+      spec:
+        channelID: "C0123456789"
+        tokenEnv: "SLACK_BOT_TOKEN"
+    - name: team-teams
+      kind: teams
+      spec:
+        urlEnv: "TEAMS_WEBHOOK_URL"
+    - name: team-mattermost
+      kind: mattermost
+      spec:
+        server: "https://mattermost.example.com"
+        channelID: "4xp9fdt77pncbef59f4k1qe83o"
+        tokenEnv: "MATTERMOST_TOKEN"
+    - name: community
+      kind: discord
+      spec:
+        channelID: "123456789012345678"
+        tokenEnv: "DISCORD_BOT_TOKEN"
+    - name: automation
+      kind: webhook
+      spec:
+        urlEnv: "WEBHOOK_URL"
+        # authorization is the value of the Authorization header. Optional.
+        authorizationEnv: "WEBHOOK_AUTHORIZATION"
+  rules:
+    - name: critical-prs
+      kind: pullrequest
+      channels: ["ops-room", "team-slack", "automation"]
+      spec:
+        labels: ["priority=critical"]
+    - name: weekly
+      kind: digest
+      channels: ["platform-mail"]
+      spec:
+        schedule: "0 9 * * 1"
+        timezone: "Europe/Brussels"
+```
+
+**Secrets.** `password`, `accessToken`, `token`, `url` and `authorization` can each be set in one of
+three ways: directly, with the `Env` suffix to name an environment variable, or with the `File`
+suffix to give the path of a file. The server refuses to start when the variable is unset or empty.
+
+**Rules**
+
+* `pullrequest` sends each open pull request once, the first time the rule matches it. Several found at the same time share a
+  message, or several messages when there are more than 20 or the channel limits their length.
+  Acknowledged pull requests are left out, even once the acknowledgement ends. `results` keeps the
+  pull requests with a pipeline whose latest result is listed, among ✔, ⚠, ✗ and -. A pull request which opened
+  long before is also sent when its pipeline gets a label or a result of the rule later on.
+* `digest` lists the open pull requests and the failing pipelines. `schedule` is a cron expression,
+  read in `timezone`, UTC by default. A digest with nothing to list is only sent with
+  `sendEmpty: true`. If the server was down at that time, it sends the last missed digest once back.
+  When daylight saving skips the scheduled time, the digest is sent right after.
+
+Both take `labels` and `repositories`. `labels` lists **pipeline** labels as `key=value`, or `key`
+to match any value, and all of them must match. The labels of the pull request itself are not part
+of the reports. `repositories` lists up to 25 repository urls, with or without `.git`. Rules look at
+the reports of the last 7 days.
+
+**Channels**
+
+* `email` encrypts the connection with STARTTLS when the server offers it, usually on port 587. Port
+  465, which expects TLS from the start, is not supported. The server has 5 minutes to accept a
+  message once it received it, which leaves it the time to scan it. Udash introduces itself with the
+  name of the host, set `helo` when the server wants a full domain name. An address the server
+  refuses, even for now, is logged and skipped as long as another one is accepted.
+* `matrix` needs the user to have joined the room already. End-to-end encryption is not supported:
+  in an encrypted room, the messages are sent **unencrypted**.
+* `slack` needs a bot token with the `chat:write` scope, and `chat:write.public` to post in public
+  channels the bot has not joined. Slack incoming webhook urls are not supported.
+* `teams` needs the webhook url of a Microsoft Teams channel, created with the Workflows app.
+* `mattermost` needs the token of a bot, or a personal access token, which can post in the channel.
+  `channelID` is the ID shown in the channel information, not its name.
+* `discord` needs the token of a bot which can view the channel and send messages there. Quote
+  `channelID`, which is a number. Discord accepts 2000 characters, so a longer digest is cut short.
+* `webhook` posts JSON with the fields `version`, `rule`, `kind`, `subject`, `text` and `data`. Any
+  answer but a 2xx is a failure, redirections included.
+
+**What to expect**
+
+* What a rule already matches when it is added or changed is not sent, so pull requests opened while
+  a rule is being changed are not announced. This covers the open pull requests of every report Udash
+  still has, not only of the last 7 days. The messages which failed before the change are still tried
+  again. A rule which was not evaluated for 14 days, because it was removed or the server was down,
+  starts anew the same way.
+* When a scheduled job runs `udash notification run` rather than the server, run it at least once a
+  week: rules only look at the last 7 days.
+* What the channels were told is remembered for at least a year, even when `gc.maxHistoryDays` is
+  shorter, so a pipeline which runs once a month does not announce the same pull request every time.
+* A message which fails is sent again after 5 minutes, then later and later, 10 times at most, in
+  smaller messages so that a pull request a channel refuses does not hold back the others. In rare
+  cases, such as the server being killed right after sending, a message is sent twice.
+* When a pipeline changes its ID, its merged pull request can stay in the digest until its last report
+  is 7 days old.
+* When several Udash instances share a database, only one of them sends at a time. Give them the same
+  notification configuration: a rule defined differently in two of them counts as changed every time.
+
+Check a channel, then see what the rules would send, without sending it:
+
+```shell
+udash notification test --config config.yaml --channel team-slack
+udash notification run --config config.yaml --dry-run
+```
+
+**Adding a kind.** Each kind is a package of its own: a channel in `pkg/notification/channel`, which
+implements `Channel`, and a rule in `pkg/notification/trigger`, which implements `Trigger`. Its `New`
+reads its `spec`, and is listed in `channelKinds` or `triggerKinds` in `pkg/notification/option.go`.
+The `spec` and `text` packages next to them help to read the settings and to write the messages.
+Sending things once, retrying and locking work the same for every kind.
 
 [#permissions]
 ==== Permissions
