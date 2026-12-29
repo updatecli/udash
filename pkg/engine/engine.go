@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	"github.com/sirupsen/logrus"
 	"github.com/updatecli/udash/pkg/database"
 	"github.com/updatecli/udash/pkg/gc"
+	"github.com/updatecli/udash/pkg/notification"
 	"github.com/updatecli/udash/pkg/server"
 	"github.com/updatecli/udash/pkg/vulnerability"
 )
@@ -20,6 +24,8 @@ type Options struct {
 	GC       gc.Options
 	// Vulnerability configures the scan of the inventory for known vulnerabilities.
 	Vulnerability vulnerability.Options
+	// Notification configures who is told about pull requests and pipelines.
+	Notification notification.Options
 }
 
 type Engine struct {
@@ -40,6 +46,10 @@ func (e *Engine) Start() error {
 	if err := e.Options.Vulnerability.Init(); err != nil {
 		return fmt.Errorf("vulnerability options: %w", err)
 	}
+	if err := e.Options.Notification.Init(); err != nil {
+		return fmt.Errorf("notification options: %w", err)
+	}
+
 	// The inventory searches report the status of each package version against the
 	// enabled scanners.
 	database.SetVulnerabilityCoverage(e.Options.Vulnerability.Coverage())
@@ -58,11 +68,28 @@ func (e *Engine) Start() error {
 	go gc.Run(ctx, e.Options.GC)
 	go vulnerability.Run(ctx, e.Options.Vulnerability)
 
+	notified := make(chan struct{})
+	go func() {
+		defer close(notified)
+		notification.Run(ctx, e.Options.Notification)
+	}()
+
 	s := server.Server{
 		Options: e.Options.Server,
 	}
 
-	return s.Run(ctx)
+	err := s.Run(ctx)
+
+	// Closing the database before a message just sent is recorded would send it again at
+	// the next start. The server can also fail without any signal, hence the stop.
+	stop()
+	select {
+	case <-notified:
+	case <-time.After(notification.StopTimeout):
+		logrus.Warnf("notifications still running after %s, a message can be sent again", notification.StopTimeout)
+	}
+
+	return err
 }
 
 // GarbageCollect runs a single garbage collection, outside of the server.
@@ -120,4 +147,49 @@ func (e *Engine) ScanVulnerabilities(ctx context.Context, scanners []string) (vu
 	}
 
 	return vulnerability.RunOnce(ctx, o, enabled)
+}
+
+// Notify evaluates the notification rules once, outside of the server.
+//
+// Like GarbageCollect, it never migrates the database.
+func (e *Engine) Notify(ctx context.Context) (notification.Result, error) {
+	if err := e.connectForNotifications(ctx); err != nil {
+		return notification.Result{}, err
+	}
+
+	return notification.RunOnce(ctx, e.Options.Notification)
+}
+
+// PreviewNotifications writes to w what Notify would send, without sending anything.
+func (e *Engine) PreviewNotifications(ctx context.Context, w io.Writer) error {
+	if err := e.connectForNotifications(ctx); err != nil {
+		return err
+	}
+
+	return notification.Preview(ctx, e.Options.Notification, w)
+}
+
+func (e *Engine) connectForNotifications(ctx context.Context) error {
+	if err := e.Options.Notification.Init(); err != nil {
+		return fmt.Errorf("notification options: %w", err)
+	}
+
+	// Checked before connecting, so missing rules are reported as such.
+	if !e.Options.Notification.Enabled() {
+		return notification.ErrNoRule
+	}
+
+	if err := database.Connect(ctx, e.Options.Database); err != nil {
+		return fmt.Errorf("connecting to database: %w", err)
+	}
+	return nil
+}
+
+// TestNotificationChannel sends a test message to a channel. It needs no database.
+func (e *Engine) TestNotificationChannel(ctx context.Context, channel string) error {
+	if err := e.Options.Notification.Init(); err != nil {
+		return fmt.Errorf("notification options: %w", err)
+	}
+
+	return notification.SendTest(ctx, e.Options.Notification, channel)
 }

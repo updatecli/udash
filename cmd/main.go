@@ -41,6 +41,7 @@ func init() {
 		serverCmd,
 		gcCmd,
 		vulnerabilityCmd,
+		notificationCmd,
 	)
 }
 
