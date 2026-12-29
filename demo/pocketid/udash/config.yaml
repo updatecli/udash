@@ -1,0 +1,17 @@
+server:
+  auth:
+    mode: "oidc"
+    visibility: "private"
+    oidc:
+      issuer: "http://id.localhost"
+      # The audience of a Pocket ID access token is the ID of the client.
+      audience:
+        - "udash-demo"
+    roles:
+      # The groups are named after the default role mapping: udash.viewer,
+      # udash.publisher and udash.admin.
+      claim: "groups"
+
+database:
+  migrationdisabled: false
+  uri: postgres://udash:password@db:5432/udash?sslmode=disable

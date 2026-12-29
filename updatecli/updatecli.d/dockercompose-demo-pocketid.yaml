@@ -1,0 +1,45 @@
+name: "deps(pocket-id): bump the Pocket ID image of the demo"
+pipelineid: dockercompose-demo-pocketid
+
+labels:
+  monitor: active
+
+# Minor and patch versions only. demo/pocketid/pocket-id/seed.sh configures Pocket ID
+# through its API, and no test starts the demo: a major version changing that API
+# would be merged unnoticed. Bump the major version by hand, and start the demo.
+autodiscovery:
+  scmid: default
+  actionid: default
+  groupby: individual
+  crawlers:
+    dockercompose:
+      rootdir: demo/pocketid
+      # The image is pinned by tag and digest, so update both together.
+      digest: true
+      versionfilter:
+        kind: semver
+        pattern: minor
+      only:
+        - images:
+            - ghcr.io/pocket-id/pocket-id
+
+actions:
+  default:
+    kind: github/pullrequest
+    spec:
+      merge:
+        strategy: auto
+      labels:
+        - dependencies
+        - skip-changelog
+    scmid: default
+
+scms:
+  default:
+    kind: github
+    spec:
+      branch: "{{ .scm.branch }}"
+      email: "{{ .scm.email }}"
+      owner: "{{ .scm.owner }}"
+      repository: "{{ .scm.repository }}"
+      user: "{{ .scm.user }}"

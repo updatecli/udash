@@ -1,0 +1,113 @@
+## How to run this example
+#
+# 1. Run `docker compose up -d` in the directory containing this file.
+# 2. Get a link signing you in to Pocket ID as one of the demo users, which are
+#    "viewer", "publisher" and "admin", and open it in your browser:
+#    `docker compose exec pocket-id /app/pocket-id one-time-access-token publisher`
+# 3. Open `http://localhost` and sign in.
+#
+# WARNING: the keys below are public and give full control of this Pocket ID
+# instance. Never reuse them, and keep the ports on 127.0.0.1.
+
+services:
+  db:
+    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    restart: always
+    environment:
+      - POSTGRES_USER=udash
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=udash
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U udash -d udash"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  server:
+    image: ghcr.io/updatecli/udash:v0.21.1@sha256:d306642777a7b30a59b492392dbaafe3e0497986f153aa854eb40c71ce619525
+    command: server start
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      - GIN_MODE=release
+    volumes:
+      - "./udash/config.yaml:/home/udash/.udash/config.yaml:ro"
+    expose:
+      - 8080
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.server.rule=Host(`localhost`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.server.service=server"
+      - "traefik.http.services.server.loadbalancer.server.port=8080"
+
+  front:
+    image: ghcr.io/updatecli/udash-front:v0.29.1@sha256:3e09ee224dbe70c5f184b452461c3458aa94a51b193f9ff72cc7bb1bf3737664
+    expose:
+      - 80
+    volumes:
+      - "./udash-front/config.json:/usr/share/nginx/html/config.json:ro"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.front.rule=Host(`localhost`)"
+      - "traefik.http.routers.front.service=front"
+      - "traefik.http.services.front.loadbalancer.server.port=80"
+
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v3.5.0@sha256:020da8d8b8c851c068fde0aa57940dd4cf85570d0970288fe6b838870b54b72b
+    environment:
+      # The issuer of the tokens. The browser and the udash server must both reach
+      # Pocket ID on this exact URL, see the network alias of traefik.
+      - APP_URL=http://id.localhost
+      - TRUST_PROXY=true
+      - ENCRYPTION_KEY=udash-demo-only-encryption-key
+      - STATIC_API_KEY=udash-demo-only-api-key
+      - ANALYTICS_DISABLED=true
+    volumes:
+      - "pocket-id-data:/app/data"
+    expose:
+      - 1411
+    healthcheck:
+      test: ["CMD", "/app/pocket-id", "healthcheck"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pocket-id.rule=Host(`id.localhost`)"
+      - "traefik.http.routers.pocket-id.service=pocket-id"
+      - "traefik.http.services.pocket-id.loadbalancer.server.port=1411"
+
+  # Creates the groups, the users and the udash client, then exits.
+  pocket-id-seed:
+    image: curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40
+    depends_on:
+      pocket-id:
+        condition: service_healthy
+    environment:
+      # Not http://id.localhost: curl always resolves *.localhost to itself.
+      - POCKET_ID_URL=http://pocket-id:1411
+      - POCKET_ID_API_KEY=udash-demo-only-api-key
+    volumes:
+      - "./pocket-id/seed.sh:/seed.sh:ro"
+    entrypoint: ["/bin/sh", "/seed.sh"]
+
+  traefik:
+    image: traefik:v3.8@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      # Only the containers of this demo, whatever else runs on the machine.
+      - "--providers.docker.constraints=Label(`com.docker.compose.project`, `${COMPOSE_PROJECT_NAME}`)"
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "127.0.0.1:80:80"
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+    networks:
+      default:
+        aliases:
+          - id.localhost
+
+volumes:
+  pocket-id-data:

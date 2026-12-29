@@ -17,12 +17,18 @@ __Still work in progress__
 
 == Demo
 
-The best way to discover Udash is to try it yourself. There is a docker compose example available in the demo directory.
+The best way to discover Udash is to try it yourself. There are two docker compose
+examples in the `demo` directory:
+
+* `demo/noauth`, without authentication, is the quickest to start and the one described here.
+* `demo/pocketid` requires signing in, see <<demo-pocketid>>.
+
+Both use port 80, so stop one before starting the other.
 
 Deploy Udash with the following steps:
 
 1. Make sure you have Docker and Docker Compose installed.
-2. Run `docker compose up -d` in the directory `demo`.
+2. Run `docker compose up -d` in the directory `demo/noauth`.
 3. Configure your browser to access Udash at `http://localhost`. Traefik serves the frontend on
    port 80 and the API on `http://localhost/api`, its own dashboard is the one on port 8080.
 4. Run `updatecli udash login "http://localhost" --experimental` to configure Updatecli to upload reports to Udash.
@@ -44,6 +50,27 @@ You can run the following commands to configure Updatecli to use the policies de
 3. `docker login ghcr.io` to authenticate on the GitHub Container Registry for pullling Updatecli policies
 4. `updatecli compose diff --experimental` to execute Updatecli policies  defined in the file `updatecli-compose.yaml`
 
+[#demo-pocketid]
+=== Demo with authentication
+
+`demo/pocketid` runs Udash with link:https://pocket-id.org[Pocket ID] as its identity provider. It
+comes with three users, `viewer`, `publisher` and `admin`, one for each <<permissions,permission>>.
+
+1. Run `docker compose up -d` in the directory `demo/pocketid`.
+2. In the same directory, run
+   `docker compose exec pocket-id /app/pocket-id one-time-access-token publisher`. It prints a link,
+   valid for one hour, which signs you in to Pocket ID as `publisher`. Open it and select _Sign in_.
+   Pocket ID then offers to add a passkey, which the demo does not need.
+3. Open `http://localhost` and log in.
+4. To publish reports, create an API token on `http://localhost/profile/tokens`, then run
+   `updatecli udash login "http://localhost" --experimental` and paste it.
+
+To try another user, repeat the last steps in a private window. `docker compose down --volumes`
+removes the demo and its data.
+
+WARNING: The encryption key and the API key of this Pocket ID instance are published in this
+repository, and the API key gives full control of it. The demo only listens on `127.0.0.1`. Never
+reuse its keys.
 
 
 == Architecture
@@ -61,6 +88,7 @@ The oauth provider **must** allow the PKCE flow.
 
 * link:https://zitadel.com[Zitadel] (the reference deployment, and the provider behind the dedicated `zitadel` mode)
 * Auth0 (tested)
+* link:https://pocket-id.org[Pocket ID] v3.0.0 or later (tested with v3.5.0), see <<pocket-id>>
 * GitHub link:https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#1-request-a-users-github-identity[Not supported yet]
 * link:https://docs.gitlab.com/ee/api/oauth2.html[GitLab]
 * link:https://github.com/dexidp/dex/issues/2244[Dex]
@@ -104,10 +132,11 @@ server:
     oidc:
       # issuer is compared to the "iss" claim of the token, verbatim.
       # A scheme is optional, https is assumed when it is omitted, but the
-      # trailing slash is significant: Auth0 issues one, Zitadel and Keycloak
-      # do not. A mismatch rejects every token.
+      # trailing slash is significant: Auth0 issues one, Zitadel, Keycloak and
+      # Pocket ID do not. A mismatch rejects every token.
       issuer: "https://example.eu.auth0.com/"
-      # audience is a list, and every entry is accepted.
+      # audience is a list, and every entry is accepted. With Pocket ID, it is the
+      # ID of the client.
       audience:
         - "https://udash.example/api"
     # zitadel settings, used when mode is "zitadel".
@@ -122,10 +151,11 @@ server:
       # claim is the token claim holding the identity provider roles. It defaults
       # to Zitadel's claim in "zitadel" mode and must be set otherwise.
       # Both shapes are accepted: an object keyed by role name, as Zitadel emits,
-      # and an array of strings, as Keycloak and Auth0 emit.
-      # Zitadel:  "urn:zitadel:iam:org:project:roles"
-      # Keycloak: "realm_access.roles"
-      # Auth0:    "https://udash/roles"
+      # and an array of strings, as Keycloak, Auth0 and Pocket ID emit.
+      # Zitadel:   "urn:zitadel:iam:org:project:roles"
+      # Keycloak:  "realm_access.roles"
+      # Auth0:     "https://udash/roles"
+      # Pocket ID: "groups"
       claim: "realm_access.roles"
       # mapping lists, per permission, the provider roles granting it.
       mapping:
@@ -298,6 +328,7 @@ Disabling a scanner keeps all of its data.
 
 The garbage collector deletes advisories that no package version links to anymore.
 
+[#permissions]
 ==== Permissions
 
 Authorization has two axes: what a *person* may do, and what a given *token* may do.
@@ -352,6 +383,60 @@ The trade-offs against an Udash API token: every request costs an introspection 
 Zitadel, and minting one needs Zitadel administrator rights, so it does not scale to letting
 each team issue their own.
 
+[#pocket-id]
+==== Pocket ID
+
+link:https://pocket-id.org[Pocket ID] works with the `oidc` mode, and `demo/pocketid` is a complete
+example. Use an Udash release newer than v0.21.1: up to that version, the API also accepts the ID
+tokens of Pocket ID, which are not meant for it.
+
+In Pocket ID:
+
+1. Create the groups `udash.viewer`, `udash.publisher` and `udash.admin`, and add the users to them.
+   With these names, the default `server.auth.roles.mapping` applies.
+2. Create a claim mapping policy. It starts as a copy of the built-in one: keep its claims, and tick
+   _Access token_ for `groups` and `name`. Udash only reads the access token, and Pocket ID leaves
+   both out of it by default.
+3. Create a *public* client using that policy, with the URL of the frontend as both callback URL and
+   logout callback URL, such as `https://udash.example/`. Leave its signing algorithm on the default
+   or on `RS256`, the only one Udash accepts.
+4. On the page of the client, under _Who can sign in_, add the three groups to the allowed groups, or
+   select _All users_. A client created in the Pocket ID interface starts without any allowed group,
+   so nobody can sign in.
+
+Then configure the server:
+
+```yaml
+server:
+  auth:
+    mode: "oidc"
+    visibility: "private"
+    oidc:
+      issuer: "https://id.example.com"
+      audience:
+        - "<client id>"
+    roles:
+      claim: "groups"
+```
+
+And the frontend, where the `groups` scope is required:
+
+```json
+{
+  "AUTH_ENABLED": true,
+  "OAUTH_DOMAIN": "https://id.example.com",
+  "OAUTH_CLIENTID": "<client id>",
+  "OAUTH_SCOPE": "openid profile email groups offline_access"
+}
+```
+
+* `visibility: "private"` also requires signing in to read. Set it to `public`, and the frontend's
+  `AUTH_VISIBILITY` too, to let anonymous visitors read.
+* When everybody is a `viewer` and nobody can publish, the access token carries no groups: check the
+  policy and the scope.
+* Removing somebody from a group does not change the Udash API tokens they created. Delete those
+  tokens too.
+
 === Udash Frontend
 
 ==== Option
@@ -379,7 +464,7 @@ image serves an open deployment and an authenticated one without a rebuild.
 * **OAUTH_CLIENTID**: The client ID of the SPA application.
 * **OAUTH_SCOPE**: Requested scopes. Defaults to `openid profile email offline_access`, where
   `offline_access` is what enables silent token renewal. Zitadel additionally requires the project
-  audience scope `urn:zitadel:iam:org:project:id:<PROJECT_ID>:aud`.
+  audience scope `urn:zitadel:iam:org:project:id:<PROJECT_ID>:aud`, and Pocket ID the `groups` scope.
 * **OAUTH_AUDIENCE**: Not used by the frontend itself. It is read by Updatecli, see below.
 * **API_BASE_URL**: Where the browser reaches the API. Relative (`/api`) for same-host routing, or
   an absolute URL when the API lives on its own domain. Defaults to `/api`.
