@@ -344,7 +344,8 @@ The garbage collector deletes advisories that no package version links to anymor
 
 Udash can tell people about pull requests as they open, and send them a periodic digest. A rule
 says what to send, and to which channels. Both are configured with a `kind` and its `spec`, as in
-an Updatecli manifest. Nothing is sent without any rule, and a change needs a restart.
+an Updatecli manifest. Without a rule, nothing is sent. Restart the server after changing the
+configuration file. Administrators can also add rules while it runs, see *Rules from the API* below.
 
 ```yaml
 notification:
@@ -426,13 +427,42 @@ to match any value, and all of them must match. The labels of the pull request i
 of the reports. `repositories` lists up to 25 repository urls, with or without `.git`. Rules look at
 the reports of the last 7 days.
 
+A rule can also set `recipients`, next to its `channels`: up to 50 email addresses that replace the
+`to` of its email channels. Other rules that use the same channels are not affected.
+
+**Rules from the API**
+
+Administrators can manage rules without a restart, from **Settings ▸ Notifications** in the account
+menu of the frontend, or with `/api/v1beta1/notifications/rules`. Channels hold credentials, so they
+can only be set in the configuration file.
+
+```shell
+curl -X POST "https://udash.example.com/api/v1beta1/notifications/rules" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "payments", "kind": "pullrequest", "channels": ["platform-mail"],
+       "recipients": ["team@example.com"], "spec": {"labels": ["team=payments"]}}'
+```
+
+* Rules set in the configuration file can only be changed there. The API lists them with
+  `"source": "config"`, and refuses to change them, delete them or create another rule with the same
+  name. If you later add a rule to the file under a name the API already uses, the file wins: the API
+  rule stops running, and is listed with an error until you rename or delete it.
+* A change applies at the next evaluation, within `interval` (5 minutes by default).
+* When a rule cannot be evaluated, for example because its channel was removed from the configuration
+  file, the error is logged and shown in the list of rules. The other rules still run.
+* These endpoints need an access token from the identity provider. They refuse Udash API tokens, so
+  that a leaked one cannot redirect the notifications, and they do not exist when authentication is
+  disabled.
+* The API can hold up to 100 rules.
+
 **Channels**
 
 * `email` encrypts the connection with STARTTLS when the server offers it, usually on port 587. Port
   465, which expects TLS from the start, is not supported. The server has 5 minutes to accept a
   message once it received it, which leaves it the time to scan it. Udash introduces itself with the
   name of the host, set `helo` when the server wants a full domain name. An address the server
-  refuses, even for now, is logged and skipped as long as another one is accepted.
+  refuses, even for now, is logged and skipped as long as another one is accepted. You can leave out
+  `to` when every rule that uses the channel sets its own `recipients`.
 * `matrix` needs the user to have joined the room already. End-to-end encryption is not supported:
   in an encrypted room, the messages are sent **unencrypted**.
 * `slack` needs a bot token with the `chat:write` scope, and `chat:write.public` to post in public
@@ -449,9 +479,11 @@ the reports of the last 7 days.
 
 * What a rule already matches when it is added or changed is not sent, so pull requests opened while
   a rule is being changed are not announced. This covers the open pull requests of every report Udash
-  still has, not only of the last 7 days. The messages which failed before the change are still tried
-  again. A rule which was not evaluated for 14 days, because it was removed or the server was down,
-  starts anew the same way.
+  still has, not only of the last 7 days. A rule which was not evaluated for 14 days, because it was
+  removed or the server was down, starts anew the same way.
+* Messages that failed before a rule changed are tried again, starting from the first attempt. A digest
+  scheduled right before the change is still sent, unless it already was. A digest that failed is
+  dropped when its schedule or timezone changes.
 * When a scheduled job runs `udash notification run` rather than the server, run it at least once a
   week: rules only look at the last 7 days.
 * What the channels were told is remembered for at least a year, even when `gc.maxHistoryDays` is
@@ -468,6 +500,7 @@ Check a channel, then see what the rules would send, without sending it:
 
 ```shell
 udash notification test --config config.yaml --channel team-slack
+udash notification test --config config.yaml --channel platform-mail --to me@example.com
 udash notification run --config config.yaml --dry-run
 ```
 
@@ -490,7 +523,7 @@ Permissions come from the identity provider roles, mapped by `server.auth.roles.
 
 | `viewer`    | read pipeline reports
 | `publisher` | publish pipeline reports, and create API tokens
-| `admin`     | everything, plus managing any identity's tokens
+| `admin`     | everything, plus managing any identity's tokens and the notification rules
 |===
 
 Token scopes are chosen when a token is created and can never exceed what its creator is
@@ -505,7 +538,7 @@ An access token from an identity provider always expires, while an unattended pi
 a credential it can keep. Udash therefore issues its own tokens, validates them itself, and
 lets them live forever unless an expiry is set.
 
-They are created from **Profile ▸ Tokens** in the frontend, by anybody with the `publisher`
+They are created from **Settings ▸ API tokens** in the frontend, by anybody with the `publisher`
 permission, and shown exactly once — only a sha256 of the token is stored. They are prefixed
 `udash_pat_` so they can be told apart from a provider token, and recognised by secret
 scanners if one ever leaks.
