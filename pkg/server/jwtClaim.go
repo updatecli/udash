@@ -34,8 +34,21 @@ func (c *CustomClaims) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(data, &c.All)
 }
 
-// Validate errors out if `ShouldReject` is true.
+// idTokenType is the value of the "type" claim Pocket ID sets on its ID tokens.
+const idTokenType = "id-token"
+
+// Validate errors out if `ShouldReject` is true, or if the token says it is an ID token.
+//
+// An ID token tells the frontend who signed in, it is not meant for the API. Its
+// audience is the client ID, so where the API accepts that audience, as with
+// Pocket ID, the audience check alone would let it through.
+//
+// The claim is read from All because other providers may use "type" for something
+// else, and not necessarily for a string.
 func (c *CustomClaims) Validate(ctx context.Context) error {
+	if c.All["type"] == idTokenType {
+		return errors.New("an ID token is not an access token")
+	}
 	if c.ShouldReject {
 		return errors.New("should reject was set to true")
 	}
