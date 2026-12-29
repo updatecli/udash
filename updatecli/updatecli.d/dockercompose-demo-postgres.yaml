@@ -4,7 +4,7 @@ pipelineid: dockercompose-demo-postgres
 labels:
   monitor: active
 
-# The demo stack and the integration tests run the same Postgres image, so both
+# The demo stacks and the integration tests run the same Postgres image, so both
 # move in one pull request. Auto-merge then waits for the tests to pass on the
 # new digest.
 #
@@ -21,12 +21,14 @@ sources:
 
 targets:
   demo:
-    name: "deps(postgres): update the demo compose file"
+    name: "deps(postgres): update the demo compose files"
     kind: file
     scmid: default
     sourceid: postgres
     spec:
-      file: demo/docker-compose.yaml
+      files:
+        - demo/noauth/docker-compose.yaml
+        - demo/pocketid/docker-compose.yaml
       matchpattern: 'postgres:17@sha256:[a-f0-9]{64}'
       replacepattern: 'postgres:{{ source "postgres" }}'
   tests:

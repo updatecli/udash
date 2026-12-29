@@ -1,0 +1,9 @@
+{
+   "AUTH_ENABLED": true,
+   "AUTH_VISIBILITY": "private",
+   "OAUTH_DOMAIN": "http://id.localhost",
+   "OAUTH_CLIENTID": "udash-demo",
+   "OAUTH_SCOPE": "openid profile email groups offline_access",
+   "API_BASE_URL": "/api",
+   "APP_BASE_PATH": "/"
+}

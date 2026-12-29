@@ -13,7 +13,7 @@ autodiscovery:
   groupby: individual
   crawlers:
     dockercompose:
-      # Only the demo stack. The compose file at the root of the repository is a
+      # Only the demo stacks. The compose file at the root of the repository is a
       # local development helper and is left alone.
       rootdir: demo
       # The images are pinned by tag and digest, so update both together.
@@ -25,6 +25,10 @@ autodiscovery:
         # dockercompose-demo-postgres.yaml keeps its major version fixed.
         - images:
             - postgres
+        # The demo configures Pocket ID through its API, which a major version may
+        # change: dockercompose-demo-pocketid.yaml stays on the current one.
+        - images:
+            - ghcr.io/pocket-id/pocket-id
 
 actions:
   default:
