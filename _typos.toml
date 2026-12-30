@@ -11,10 +11,16 @@ extend-ignore-re = [
     "lIYEY.*",
     "mDMEYi.*",
     "WRONLY",
-    "nce"
+    "nce",
+    # Invalid UTF-8 on purpose, in the notification tests
+    'caf\\(xe9|uFFFD)',
+    # Prefix shared by "repository" and "repositories", in the notification tests
+    '"repositor"'
 ]
 
 [default.extend-words]
 # Don't correct the surname "Teh"
 lQOsBGIqZEEBCACOnlRGd40w2SvqxFe0FRtBhruQIHLWpWAkYxz6otNRuCAkK7w1 = "lQOsBGIqZEEBCACOnlRGd40w2SvqxFe0FRtBhruQIHLWpWAkYxz6otNRuCAkK7w1"
 hom = "hom"
+# The HELO command of SMTP
+helo = "helo"
