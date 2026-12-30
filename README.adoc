@@ -448,8 +448,9 @@ curl -X POST "https://udash.example.com/api/v1beta1/notifications/rules" \
   name. If you later add a rule to the file under a name the API already uses, the file wins: the API
   rule stops running, and is listed with an error until you rename or delete it.
 * A change applies at the next evaluation, within `interval` (5 minutes by default).
-* When a rule cannot be evaluated, for example because its channel was removed from the configuration
-  file, the error is logged and shown in the list of rules. The other rules still run.
+* When a rule is no longer valid, for example because its channel was removed from the configuration
+  file, the error is logged and shown in the list of rules. A failure while evaluating a valid rule,
+  such as a database error, is only logged. The other rules still run in both cases.
 * These endpoints need an access token from the identity provider. They refuse Udash API tokens, so
   that a leaked one cannot redirect the notifications, and they do not exist when authentication is
   disabled.
@@ -481,13 +482,15 @@ curl -X POST "https://udash.example.com/api/v1beta1/notifications/rules" \
   a rule is being changed are not announced. This covers the open pull requests of every report Udash
   still has, not only of the last 7 days. A rule which was not evaluated for 14 days, because it was
   removed or the server was down, starts anew the same way.
-* Messages that failed before a rule changed are tried again, starting from the first attempt. A digest
+* Messages that failed before a rule changed are tried again, starting from the first attempt, as long
+  as the changed rule still matches the pull request and still uses the channel. A digest
   scheduled right before the change is still sent, unless it already was. A digest that failed is
   dropped when its schedule or timezone changes.
 * When a scheduled job runs `udash notification run` rather than the server, run it at least once a
   week: rules only look at the last 7 days.
 * What the channels were told is remembered for at least a year, even when `gc.maxHistoryDays` is
   shorter, so a pipeline which runs once a month does not announce the same pull request every time.
+  Deleting a rule from the API deletes its records right away.
 * A message which fails is sent again after 5 minutes, then later and later, 10 times at most, in
   smaller messages so that a pull request a channel refuses does not hold back the others. In rare
   cases, such as the server being killed right after sending, a message is sent twice.
