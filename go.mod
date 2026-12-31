@@ -25,7 +25,7 @@ require (
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/postgres v0.45.0
 	github.com/updatecli/updatecli v0.127.1-0.20261221083403-7f368473ad4d
-	github.com/zitadel/oidc/v3 v3.55.1
+	github.com/zitadel/oidc/v3 v3.57.1
 	github.com/zitadel/zitadel-go/v3 v3.30.1
 )
 
