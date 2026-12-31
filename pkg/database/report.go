@@ -244,7 +244,7 @@ func SearchLatestReports(params SearchLatestReportsParams) ([]SearchLatestReport
 	if err = DB.QueryRow(params.Ctx, totalCountQueryString, totalCountArgs...).Scan(
 		&totalCount,
 	); err != nil {
-		logrus.Errorf("get reports: %s", err)
+		return nil, 0, fmt.Errorf("counting reports: %w", err)
 	}
 
 	applyPagination(&query, params.Limit, params.Page)

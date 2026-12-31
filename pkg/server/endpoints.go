@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
+	"github.com/updatecli/udash/pkg/notification"
 	"github.com/updatecli/udash/pkg/version"
 
 	swaggerFiles "github.com/swaggo/files"
@@ -107,7 +108,7 @@ const APIPrefix = "/api/v1beta1"
 // registerAPIRoutes registers the versioned API endpoints on api. A nil auth leaves
 // every endpoint open; otherwise reads are open only when visibility is public.
 // Every route must pick a guard, and be listed in TestAPIRouteGuards.
-func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility string) {
+func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility string, notifications notification.Options) {
 	read := []gin.HandlerFunc{}
 	ack := []gin.HandlerFunc{}
 	write := []gin.HandlerFunc{}
@@ -128,6 +129,7 @@ func registerAPIRoutes(api *gin.RouterGroup, auth gin.HandlerFunc, visibility st
 		admin = append(admin, auth, requireScope(ScopeReportsWrite), requirePermission(PermissionAdmin))
 
 		registerTokenRoutes(api, auth)
+		registerNotificationRoutes(api, auth, notifications)
 	}
 
 	with := func(guard []gin.HandlerFunc, handler gin.HandlerFunc) []gin.HandlerFunc {
@@ -263,7 +265,7 @@ func newGinEngine(ctx context.Context, opts Options) (*gin.Engine, error) {
 		logrus.Debugf("API visibility set to %q", opts.Auth.Visibility)
 	}
 
-	registerAPIRoutes(r.Group(APIPrefix), auth, opts.Auth.Visibility)
+	registerAPIRoutes(r.Group(APIPrefix), auth, opts.Auth.Visibility, opts.Notification)
 
 	return r, nil
 }

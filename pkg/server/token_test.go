@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/updatecli/udash/pkg/database"
+	"github.com/updatecli/udash/pkg/notification"
 	"github.com/updatecli/udash/test"
 	"github.com/updatecli/updatecli/pkg/core/reports"
 	"github.com/updatecli/updatecli/pkg/core/result"
@@ -55,7 +56,7 @@ func tokenTestServerWithResolver(t *testing.T, identity Principal, resolver Role
 	r := gin.New()
 
 	auth := udashTokenAuth(resolver, fakeIdentityAuth(identity))
-	registerAPIRoutes(r.Group(APIPrefix), auth, VisibilityPrivate)
+	registerAPIRoutes(r.Group(APIPrefix), auth, VisibilityPrivate, notification.Options{})
 
 	server := httptest.NewServer(r)
 	t.Cleanup(server.Close)

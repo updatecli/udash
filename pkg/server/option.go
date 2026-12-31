@@ -1,6 +1,10 @@
 package server
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/updatecli/udash/pkg/notification"
+)
 
 // DefaultMaxReportSize is the largest pipeline report accepted when none is
 // configured. A report lists every source, condition and target of a pipeline,
@@ -13,6 +17,9 @@ type Options struct {
 	// MaxReportSize is the largest pipeline report body accepted, in bytes.
 	// Defaults to DefaultMaxReportSize.
 	MaxReportSize int64
+	// Notification holds the notification settings, already initialized. They come from their
+	// own section of the configuration, not from the server section.
+	Notification notification.Options `mapstructure:"-"`
 }
 
 // Init fills in the defaults and reports what it cannot make sense of.

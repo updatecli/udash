@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/updatecli/udash/pkg/database"
+	"github.com/updatecli/udash/pkg/notification"
 	"github.com/updatecli/udash/test"
 )
 
@@ -20,7 +21,7 @@ func actionAckTestServer(t *testing.T, identity Principal) *httptest.Server {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 
-	registerAPIRoutes(r.Group(APIPrefix), fakeIdentityAuth(identity), VisibilityPublic)
+	registerAPIRoutes(r.Group(APIPrefix), fakeIdentityAuth(identity), VisibilityPublic, notification.Options{})
 
 	server := httptest.NewServer(r)
 	t.Cleanup(server.Close)

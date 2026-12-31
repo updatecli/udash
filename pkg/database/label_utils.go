@@ -12,6 +12,10 @@ import (
 	"github.com/stephenafamo/bob/dialect/psql/sm"
 )
 
+// ErrLabelNotFound is returned when filtering on a label no report ever carried. It is an
+// ErrInvalidParameter.
+var ErrLabelNotFound = fmt.Errorf("%w: label not found", ErrInvalidParameter)
+
 // labelFilterParams holds parameters for applying a label filter to a query.
 type labelFilterParams struct {
 	Query  *bob.BaseQuery[*dialect.SelectQuery]
@@ -49,9 +53,9 @@ func applyLabelFilter(params labelFilterParams) error {
 
 		if totalCounts == 0 {
 			if value == "" {
-				errs = append(errs, fmt.Errorf("%w: label not found for key %s", ErrInvalidParameter, key))
+				errs = append(errs, fmt.Errorf("%w for key %s", ErrLabelNotFound, key))
 			} else {
-				errs = append(errs, fmt.Errorf("%w: label not found for %s=%s", ErrInvalidParameter, key, value))
+				errs = append(errs, fmt.Errorf("%w for %s=%s", ErrLabelNotFound, key, value))
 			}
 			continue
 		}

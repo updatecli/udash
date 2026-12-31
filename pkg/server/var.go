@@ -80,6 +80,12 @@ const (
 	// ErrInvalidTokenRequest is returned when a token creation request is malformed.
 	ErrInvalidTokenRequest = "invalid token request"
 
+	// ErrNotificationRuleNotFound is returned when the requested notification rule does not
+	// exist. Rules of the configuration file have no id, so they cannot be requested.
+	ErrNotificationRuleNotFound = "notification rule not found"
+	// ErrInvalidNotificationRule is returned when the body of a notification rule cannot be read.
+	ErrInvalidNotificationRule = "invalid notification rule"
+
 	// summaryMetricResult counts the pipeline reports per Updatecli result. It is the
 	// only metric supported by the reports summary so far.
 	summaryMetricResult = "result"

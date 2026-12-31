@@ -15,3 +15,9 @@ server:
 database:
   migrationdisabled: false
   uri: postgres://udash:password@db:5432/udash?sslmode=disable
+
+vulnerability:
+  scanners:
+    osv:
+      enabled: true
+      interval: 1h

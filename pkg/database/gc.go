@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/sirupsen/logrus"
 )
@@ -45,12 +46,14 @@ type GCResult struct {
 	InventoryPackages int64
 	// Vulnerabilities counts the advisories no package version is linked to anymore.
 	Vulnerabilities int64
+	// NotificationDeliveries counts the notifications about what no rule matches anymore.
+	NotificationDeliveries int64
 }
 
 func (r GCResult) String() string {
 	return fmt.Sprintf(
-		"%d reports, %d scms, %d labels, %d config sources, %d config conditions, %d config targets, %d action acknowledgements, %d inventory usages, %d inventory packages, %d vulnerabilities",
-		r.Reports, r.SCMs, r.Labels, r.ConfigSources, r.ConfigConditions, r.ConfigTargets, r.ActionAcks, r.InventoryUsages, r.InventoryPackages, r.Vulnerabilities,
+		"%d reports, %d scms, %d labels, %d config sources, %d config conditions, %d config targets, %d action acknowledgements, %d inventory usages, %d inventory packages, %d vulnerabilities, %d notification deliveries",
+		r.Reports, r.SCMs, r.Labels, r.ConfigSources, r.ConfigConditions, r.ConfigTargets, r.ActionAcks, r.InventoryUsages, r.InventoryPackages, r.Vulnerabilities, r.NotificationDeliveries,
 	)
 }
 
@@ -178,12 +181,38 @@ var gcTables = []gcTable{
 		stale:  "t.until < $1",
 		result: func(r *GCResult) *int64 { return &r.ActionAcks },
 	},
+	{
+		// A delivery is refreshed as long as its rule matches it. One which stopped
+		// matching, such as when a pipeline succeeds again, can match later on, so it is
+		// also kept as long as a report or an acknowledgement is about its key. Forgetting
+		// it would announce the same pull request again.
+		//
+		// The latest delivery of a rule to a channel is always kept. The key of a digest is
+		// a time, which nothing else tells is still the last one.
+		//
+		// The others are kept for a year at least. With a short retention, the reports of a
+		// pipeline which seldom runs are gone before it reports the same pull request again.
+		name: "notification_deliveries",
+		stale: `t.updated_at < LEAST($1::timestamp, now() AT TIME ZONE 'UTC' - interval '1 year')
+AND EXISTS (
+	SELECT 1 FROM notification_deliveries n
+	WHERE n.rule = t.rule AND n.channel = t.channel AND n.updated_at > t.updated_at
+)
+AND NOT EXISTS (
+	SELECT 1 FROM action_acks k WHERE k.until >= $1 AND ` + notificationURLKeySQL("k.url") + ` = t.key
+)
+AND NOT EXISTS (
+	SELECT 1 FROM pipelineReports r CROSS JOIN LATERAL jsonb_path_query(r.data, '$.Actions.*') AS a(action)
+	WHERE r.updated_at >= $1 AND ` + notificationURLKeySQL("(a.action ->> 'actionUrl')") + ` = t.key
+)`,
+		result: func(r *GCResult) *int64 { return &r.NotificationDeliveries },
+	},
 }
 
 // GarbageCollect deletes the reports older than the retention, the package inventory
 // rows no report found since, then the scms, labels and resource configs no remaining
 // report references, and the action acknowledgements that expired before the retention
-// cutoff.
+// cutoff. The notification deliveries are kept for a year at least.
 //
 // Only one garbage collection deletes at a time across every udash instance sharing
 // the database, the others return ErrGCLocked. A dry run does not take the lock.
@@ -238,13 +267,35 @@ func GarbageCollect(ctx context.Context, params GCParams) (GCResult, error) {
 
 // lockGC takes the garbage collection lock, and returns the function releasing it.
 func lockGC(ctx context.Context, conn *pgxpool.Conn) (func(), error) {
-	return tryAdvisoryLock(ctx, conn, gcAdvisoryLockKey, "garbage collection", ErrGCLocked)
+	return tryAdvisoryLock(ctx, conn.Conn(), gcAdvisoryLockKey, "garbage collection", ErrGCLocked)
+}
+
+// holdAdvisoryLock is tryAdvisoryLock on a connection taken out of the pool, for a job
+// whose queries use the pool. Holding one of the pool instead would leave a small pool
+// without any connection for those queries, which would then wait forever.
+func holdAdvisoryLock(ctx context.Context, key int64, what string, lockedErr error) (func(), error) {
+	pooled, err := DB.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("acquiring a database connection: %w", err)
+	}
+	conn := pooled.Hijack()
+
+	unlock, err := tryAdvisoryLock(ctx, conn, key, what, lockedErr)
+	if err != nil {
+		_ = conn.Close(context.Background())
+		return nil, err
+	}
+
+	return func() {
+		unlock()
+		_ = conn.Close(context.Background())
+	}, nil
 }
 
 // tryAdvisoryLock takes the postgres advisory lock key on conn without waiting, and
 // returns the function releasing it. It returns lockedErr when another session holds it.
 // what names the lock in the errors.
-func tryAdvisoryLock(ctx context.Context, conn *pgxpool.Conn, key int64, what string, lockedErr error) (func(), error) {
+func tryAdvisoryLock(ctx context.Context, conn *pgx.Conn, key int64, what string, lockedErr error) (func(), error) {
 	locked := false
 	if err := conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", key).Scan(&locked); err != nil {
 		return nil, fmt.Errorf("acquiring the %s lock: %w", what, err)
@@ -259,7 +310,7 @@ func tryAdvisoryLock(ctx context.Context, conn *pgxpool.Conn, key int64, what st
 		// be released. Closing it is what guarantees the lock is gone.
 		if _, err := conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", key); err != nil {
 			logrus.Errorf("releasing the %s lock: %s", what, err)
-			if err := conn.Conn().Close(context.Background()); err != nil {
+			if err := conn.Close(context.Background()); err != nil {
 				logrus.Errorf("closing the %s connection: %s", what, err)
 			}
 		}
